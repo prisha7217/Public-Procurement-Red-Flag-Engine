@@ -1,0 +1,89 @@
+# Wiki Index — Public Procurement Red-Flag Engine
+
+> **What this is:** The LLM-maintained knowledge base for this project. Every concept, source, entity, and decision relevant to the pipeline lives here. The wiki compounds over time — insights from conversations are captured as pages; source summaries are linked to the concepts they inform; questions are filed and answered.
+>
+> **How it works:** The LLM writes and maintains all pages. You (Prisha) curate sources, ask questions, and direct analysis. Never edit wiki pages manually — ask the LLM to update them.
+
+---
+
+## Page Inventory
+
+### 📚 Sources
+*Summary pages for every paper, report, or reference read*
+
+| Page | Topic | Status |
+|------|-------|--------|
+| [[sources/ocds-standard]] | OCDS specification and field reference | 🔲 To ingest |
+| [[sources/fazekas-corruption-risk-indicators]] | Mihály Fazekas — procurement red flags | 🔲 To ingest |
+| [[sources/digiwhist-report]] | DIGIWHIST project methodology | 🔲 To ingest |
+| [[sources/ocp-red-flags-guidance]] | Open Contracting Partnership guidance | 🔲 To ingest |
+| [[sources/fellegi-sunter-1969]] | Probabilistic record linkage theory | 🔲 To ingest |
+| [[sources/splink-documentation]] | Splink library — probabilistic matching | 🔲 To ingest |
+| [[sources/duckdb-documentation]] | DuckDB analytical SQL engine | 🔲 To ingest |
+
+### 🧠 Concepts
+*Foundational ideas and technical concepts used in the pipeline*
+
+| Page | Description | Status |
+|------|-------------|--------|
+| [[concepts/ocds-data-model]] | OCDS structure: ocid, releases, parties, tender, award, contract | 🔲 To write |
+| [[concepts/entity-resolution]] | Probabilistic record linkage — Fellegi-Sunter, blocking, scoring, clustering | 🔲 To write |
+| [[concepts/peer-normalization]] | Why comparison within peer groups matters; group construction | 🔲 To write |
+| [[concepts/risk-indicators]] | What a procurement red flag is; indicator design principles | 🔲 To write |
+| [[concepts/composite-score]] | How indicators combine to a 0-100 percentile | 🔲 To write |
+| [[concepts/isolation-forest]] | How Isolation Forest detects anomalies | 🔲 To write |
+| [[concepts/lightgbm-shap]] | Gradient boosting + SHAP explanations | 🔲 To write |
+| [[concepts/validation-without-labels]] | Multi-pronged validation when ground truth is absent | 🔲 To write |
+| [[concepts/bronze-silver-gold]] | Layered data warehouse pattern | 🔲 To write |
+| [[concepts/threshold-bunching]] | McCrary density test for value clustering near thresholds | 🔲 To write |
+| [[concepts/herfindahl-hirschman-index]] | HHI concentration index — definition and procurement use | 🔲 To write |
+
+### 🏢 Entities
+*Publisher profiles, key organizations*
+
+| Page | Type | Status |
+|------|------|--------|
+| [[entities/ukraine-prozorro]] | OCDS Publisher | 🔲 To write |
+| [[entities/georgia-publisher]] | OCDS Publisher | 🔲 To write |
+| [[entities/uk-contracts-finder]] | OCDS Publisher | 🔲 To write |
+| [[entities/open-contracting-partnership]] | Standard body | 🔲 To write |
+
+### ❓ Questions
+*Open research questions to investigate*
+
+| Page | Status |
+|------|--------|
+| [[questions/publisher-selection-audit]] | 🔲 Active — Week 1 |
+| [[questions/er-blocking-strategy]] | 🔲 Week 3 |
+| [[questions/peer-group-minimum-size]] | 🔲 Week 4 |
+| [[questions/weight-sensitivity-approach]] | 🔲 Week 5 |
+
+### 📊 Data
+*Publisher audits, field completeness reports*
+
+| Page | Status |
+|------|--------|
+| [[data/publisher-audit-2026-10]] | 🔲 Week 1 |
+
+### 🔗 Connections
+*Synthesis pages linking concepts across sources*
+
+| Page | Status |
+|------|--------|
+| [[connections/er-and-concentration-metrics]] | 🔲 Week 3 — how ER errors propagate to HHI |
+| [[connections/peer-groups-and-fairness]] | 🔲 Week 4 — small buyers, remote regions |
+
+### 📝 Overview
+*High-level synthesis of everything the wiki knows*
+
+- [[overview]] — updated after every major phase
+
+---
+
+## Log
+
+See [[log]] for the chronological record of all wiki operations.
+
+---
+
+*Last updated: 2026-10-18 | Pages: 0 ingested | Sources: 0 processed*

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "procurement-red-flag-engine"
+version = "0.1.0"
+description = "End-to-end procurement risk analytics pipeline on OCDS open contracting data"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "Prisha Gupta" }]
+keywords = ["procurement", "risk", "open-contracting", "OCDS", "entity-resolution", "anomaly-detection"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+select = ["E", "F", "W", "I", "N", "UP"]
+
+[tool.ruff.isort]
+known-first-party = ["pipeline", "app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+
+[tool.coverage.run]
+source = ["pipeline", "app"]
+omit = ["tests/*"]

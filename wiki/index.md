@@ -31,8 +31,8 @@
 | [[concepts/peer-normalization]] | Why comparison within peer groups matters; group construction | ✅ Written |
 | [[concepts/risk-indicators]] | What a procurement red flag is; 6 core indicator definitions | ✅ Written |
 | [[concepts/composite-score]] | Fazekas weights, percentile calibration, and risk tiers | ✅ Written |
-| [[concepts/isolation-forest]] | How Isolation Forest detects anomalies | 🔲 To write |
-| [[concepts/lightgbm-shap]] | Gradient boosting + SHAP explanations | 🔲 To write |
+| [[concepts/isolation-forest]] | How Isolation Forest and LOF detect anomalies | ✅ Written |
+| [[concepts/lightgbm-shap]] | Gradient boosting surrogate + SHAP explanations | ✅ Written |
 | [[concepts/validation-without-labels]] | Multi-pronged validation when ground truth is absent | ✅ Written |
 | [[concepts/bronze-silver-gold]] | Layered data warehouse pattern | ✅ Written |
 | [[concepts/threshold-bunching]] | Bandwidth test for value clustering near legal thresholds | ✅ Written |
@@ -54,9 +54,9 @@
 | Page | Status |
 |------|--------|
 | [[questions/publisher-selection-audit]] | ✅ Answered — Ukraine ProZorro selected |
-| [[questions/er-blocking-strategy]] | 🔲 Week 3 |
+| [[questions/er-blocking-strategy]] | ✅ Answered — EDRPOU registry first + RapidFuzz fallback |
 | [[questions/peer-group-minimum-size]] | ✅ Answered — 4-level fallback hierarchy ($N \ge 10$) |
-| [[questions/weight-sensitivity-approach]] | 🔲 Week 5 |
+| [[questions/weight-sensitivity-approach]] | ✅ Answered — 500 Dirichlet draws ($\rho = 0.9153$) |
 
 ### 📊 Data
 *Publisher audits, field completeness reports*
@@ -86,4 +86,4 @@ See [[log]] for the chronological record of all wiki operations.
 
 ---
 
-*Last updated: 2026-10-18 | Concepts written: 9 | Questions answered: 2 | Data audits: 1*
+*Last updated: 2026-10-18 | Concepts written: 11 | Questions answered: 4 | Data audits: 1*

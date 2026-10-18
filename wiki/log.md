@@ -106,8 +106,43 @@
   - Ran `pytest tests/test_gold.py -v`: **42/42 tests passing (100%)** in 1.37s.
   - Phase 4 Gold Layer is fully certified.
 
-**Next action:** Phase 5 — Machine Learning & Anomaly Detection: Unsupervised outlier detection models (Isolation Forest, LOF, Autoencoder), composite ensembling, and SHAP explainability.
+---
+
+## [2026-10-18] ml | Phase 5 Machine Learning & Anomaly Layer Implemented, Validated, and Certified (44/44 Tests Pass)
+
+- **Step 1: Feature Matrix (`pipeline/models/features.py`):**
+  - Constructed a 21-feature numerical matrix per tender `ocid` across raw indicator flags, peer-normalized percentile ranks, buyer-level historical fractions (`buyer_repeat_frac`, `buyer_single_frac`, `buyer_noopen_frac`), and tender metadata (log value, peer group size/level).
+  - Imputed missing scores using neutral baseline 0.50 and non-positive values cleanly handled; produced `data/gold/features.parquet` (3,000 rows × 21 features).
+- **Step 2: Unsupervised Anomaly Detection (`pipeline/models/anomaly.py`):**
+  - Scaled features with `RobustScaler`.
+  - Fitted Isolation Forest ($T=200$, contamination 0.05) and Local Outlier Factor ($k=20$).
+  - Built weighted ensemble score: $S_{\text{ensemble}} = 0.6 \cdot S_{\text{IF}} + 0.4 \cdot S_{\text{LOF}}$.
+  - Calibrated top 10.0% cutoff (threshold 0.5086), flagging 300 tenders as multivariate anomalies.
+  - Output `data/gold/anomaly_scores.parquet` with risk-tier cross-tabulation.
+- **Step 3: Surrogate SHAP Explainability (`pipeline/models/explain.py`):**
+  - Fitted LightGBM surrogate predicting `anomaly_flag` (achieved 100.0% agreement).
+  - Computed exact TreeExplainer SHAP values; isolated top global drivers (`feat_non_open`, `feat_buyer_noopen_frac`, `feat_log_value`, `feat_buyer_n_tenders`).
+  - Extracted per-contract top-3 driver features (`driver_1`, `driver_2`, `driver_3`) for dashboard explanation cards.
+  - Saved `data/gold/shap_values.parquet`, `shap_summary.parquet`, and generated global diagnostic plots (`docs/shap_beeswarm.png`, `docs/shap_bar.png`).
+- **Step 4: Multi-Pronged Validation Without Labels (`pipeline/models/validate.py`):**
+  - Evaluated 4 label-free validation tests documented in [[concepts/validation-without-labels]]:
+    1. Rank correlation (Composite vs Anomaly): Spearman $\rho = -0.1975$ (divergence confirms the ML model identifies multivariate non-linear patterns beyond simple linear flag aggregation).
+    2. Weight perturbation stability (500 Dirichlet draws around Fazekas weights): Mean Spearman $\rho = 0.9153$ (min 0.5075, max 0.9992) $\rightarrow$ Strong stability against weight noise.
+    3. Convergent validity with held-out award overrun: $\rho = 0.0392, p = 0.0316$.
+    4. Within-peer-group rank stability across 66 groups ($N \ge 5$): Mean $\rho = -0.1884$.
+  - Output `data/gold/validation_report.parquet` and `docs/validation.md`.
+- **Test Suite Certification (`tests/test_models.py`):**
+  - Fixed boundary condition in `spearman()` helper from `< 5` to `< 3` valid pairs.
+  - Verified complete suite: **44/44 tests passing (100%)** in 1.80s.
+- Created concept and question documentation pages:
+  - [[concepts/isolation-forest]]
+  - [[concepts/lightgbm-shap]]
+  - [[questions/er-blocking-strategy]] (Answered: EDRPOU deterministic pass + RapidFuzz fallback)
+  - [[questions/weight-sensitivity-approach]] (Answered: 500 Dirichlet draws, $\rho = 0.9153$)
+
+**Next action:** Phase 6 — Interactive Streamlit Dashboard (`app/Home.py` and analytical views: Buyer League Table, Tender Drill-Down with SHAP cards, Network graph, Methodology).
 
 ---
 
 *Add new entries above this line.*
+

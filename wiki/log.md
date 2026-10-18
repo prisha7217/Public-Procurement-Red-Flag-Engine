@@ -144,5 +144,42 @@
 
 ---
 
+## [2026-10-18] app | Phase 6 Interactive Streamlit Multi-Page Dashboard Implemented and Verified
+
+- **Architected and Built 5-Page Streamlit App (`app/`):**
+  - `app/data_loader.py`: Cached `@st.cache_data` loaders for all Gold-tier Parquet datasets (`scores`, `anomaly_scores`, `shap_summary`, `shap_values`, `tenders_gold`, `threshold_bunching`, `validation_report`).
+  - `app/components/risk_badge.py`: Custom modern CSS design tokens, HSL/harmonious color palette, responsible use alert banners, and styled metric cards.
+  - `app/Home.py`: Executive overview displaying key procurement triage KPIs (monitored contracts, flagged count/pct, analyzed spend, unsupervised outliers), risk tier donut allocation, bivariate risk concordance scatter (rule-based percentile vs unsupervised IF+LOF anomaly score), and high-priority triage queue table.
+  - `app/pages/1_Contract_Explorer.py`: Deep-dive contract audit interface with search/filters (risk tier, method, anomaly flag), detailed tender overview card, peer-normalized indicator scorecards, and local machine learning explainability with SHAP contribution bar charts.
+  - `app/pages/2_Buyer_Risk.py`: Institutional buyer concentration profiles, spend vs. repeat winner bubble chart, multi-metric sortable league table, and single-buyer contract portfolio inspector.
+  - `app/pages/3_Indicators_&_Integrity.py`: Indicator prevalence table, Spearman inter-indicator correlation heatmap, and McCrary threshold bunching analysis with interactive before/after statutory threshold charts and chi-squared test statistics.
+  - `app/pages/4_Methodology_&_Validation.py`: Responsible use model card, explicit non-accusation warnings, empirical validation suite results, peer group sample size distribution, and comprehensive catalog of plausible innocent explanations for all red-flag indicators.
+- **Verification:**
+  - Verified clean syntax compilation (`py_compile`) across all 8 Python scripts in `app/`.
+  - Confirmed all page data loaders directly query Gold Parquet files without runtime re-processing.
+
+**Next action:** Run end-to-end dashboard via `streamlit run app/Home.py` and scale ingestion for full-scale benchmark runs.
+
+---
+
+## [2026-10-18] polish | Phase 6 Streamlit Dashboard Enterprise Redesign & Theme Harmonization
+
+- **Enterprise Typography & De-Streamlit Styling:**
+  - Removed all emojis across all 5 pages, sidebar headers, tabs, search inputs, and status badges.
+  - Injected Google Fonts (**Plus Jakarta Sans** and **JetBrains Mono**) for high-end intelligence dashboard aesthetics.
+  - Hidden default Streamlit chrome headers, hamburger buttons, and footer.
+  - Replaced ad-hoc metric boxes with refined bordered cards with muted tracking overlines (`section-eyebrow`).
+- **Dark-Mode High Contrast Resolution:**
+  - Replaced hardcoded `#0F172A` dark navy header colors with dynamic CSS variable `var(--text-color, #F8FAFC)`.
+  - Converted card backgrounds and containers to `var(--secondary-background-color)` and subtle translucent borders (`rgba(148, 163, 184, 0.22)`), ensuring flawless legibility in both dark and light modes.
+  - Calibrated risk badge colors to translucent tinted neon pills (`#F87171` Critical, `#FBBF24` High, `#FACC15` Medium, `#4ADE80` Low).
+- **Documentation & Conceptual Synthesis:**
+  - Created [[concepts/responsible-use-of-risk-scores]] documenting ethical boundaries, non-accusatory triage heuristics, model card standards, and innocent explanation catalogs.
+  - Updated [[index]] to track new concepts and Phase 6 milestone completion.
+
+**Next action:** Scale up ingestion pipeline (fetch full multi-month/multi-year OCDS sample) and run end-to-end batch refresh across Bronze, Silver, Gold, and ML layers.
+
+---
+
 *Add new entries above this line.*
 

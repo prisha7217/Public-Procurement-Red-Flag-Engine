@@ -37,6 +37,7 @@
 | [[concepts/bronze-silver-gold]] | Layered data warehouse pattern | ✅ Written |
 | [[concepts/threshold-bunching]] | Bandwidth test for value clustering near legal thresholds | ✅ Written |
 | [[concepts/herfindahl-hirschman-index]] | HHI concentration index — definition and procurement use | ✅ Written |
+| [[concepts/responsible-use-of-risk-scores]] | Ethical boundaries, triage protocols, model cards, and innocent explanations | ✅ Written |
 
 ### 🏢 Entities
 *Publisher profiles, key organizations*

@@ -6,7 +6,7 @@
 
 ## Current State (2026-10-18)
 
-The wiki has just been initialized. No sources have been ingested yet. This overview will be populated as the project progresses through its 8-week implementation plan.
+Week 1 Publisher Selection Audit is completed. Ukraine ProZorro (2021 peacetime window) has been verified and selected after passing all 12 field completeness criteria (including 89.1% bidder count presence in competitive procedures). The project is ready for Step 2: Bronze → Silver relational schema parsing.
 
 ---
 

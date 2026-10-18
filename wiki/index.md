@@ -53,7 +53,7 @@
 
 | Page | Status |
 |------|--------|
-| [[questions/publisher-selection-audit]] | 🔲 Active — Week 1 |
+| [[questions/publisher-selection-audit]] | ✅ Answered — Ukraine ProZorro selected |
 | [[questions/er-blocking-strategy]] | 🔲 Week 3 |
 | [[questions/peer-group-minimum-size]] | 🔲 Week 4 |
 | [[questions/weight-sensitivity-approach]] | 🔲 Week 5 |
@@ -63,7 +63,7 @@
 
 | Page | Status |
 |------|--------|
-| [[data/publisher-audit-2026-10]] | 🔲 Week 1 |
+| [[data/publisher-audit-2026-10]] | ✅ Completed — ProZorro 2021 passed (12/12 fields) |
 
 ### 🔗 Connections
 *Synthesis pages linking concepts across sources*
@@ -86,4 +86,4 @@ See [[log]] for the chronological record of all wiki operations.
 
 ---
 
-*Last updated: 2026-10-18 | Pages: 0 ingested | Sources: 0 processed*
+*Last updated: 2026-10-18 | Questions answered: 1 | Data audits: 1*

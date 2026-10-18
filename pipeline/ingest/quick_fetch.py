@@ -28,16 +28,22 @@ import requests
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
-BASE_URL = "https://public.procurement.ua/api/2.5/tenders"
+BASE_URL = "https://public-api.prozorro.gov.ua/api/2.5/tenders"
 PAGE_SIZE = 100           # max supported by the API
 REQUEST_TIMEOUT = 30      # seconds
 SLEEP_BETWEEN_REQUESTS = 0.3  # be polite to the API
 
-# Date range for peacetime data (avoid wartime disruption 2022+)
+# Date range for peacetime data (avoid wartime disruption 2022+).
+# Use mid-year offsets (June/March) to avoid the New Year midnight batch effect:
+# at 2021-01-01T00:00:00 the API queue is flooded with year-end automated
+# expirations — tenders that failed with zero bids — skewing numberOfTenderers
+# completeness steeply downward.
 YEAR_DATE_RANGES = {
-    2020: ("2020-01-01T00:00:00+00:00", "2020-12-31T23:59:59+00:00"),
-    2021: ("2021-01-01T00:00:00+00:00", "2021-12-31T23:59:59+00:00"),
-    2019: ("2019-01-01T00:00:00+00:00", "2019-12-31T23:59:59+00:00"),
+    2021: ("2021-06-01T00:00:00+00:00", "2021-06-30T23:59:59+00:00"),  # mid-year (use this)
+    2020: ("2020-06-01T00:00:00+00:00", "2020-06-30T23:59:59+00:00"),
+    2019: ("2019-06-01T00:00:00+00:00", "2019-06-30T23:59:59+00:00"),
+    # NOTE: avoid --year 2021 with Jan offset — it hits the New Year midnight batch
+    # (thousands of zero-bid expirations at 00:00-06:00 UTC on Jan 1st)
 }
 
 RAW_DIR = Path(__file__).parents[2] / "data" / "raw"
@@ -57,21 +63,24 @@ def get_session() -> requests.Session:
 
 
 def fetch_tender_list(session: requests.Session, year: int, limit: int) -> list[str]:
-    """Fetch a list of tender IDs modified within the target year."""
-    start_date, end_date = YEAR_DATE_RANGES[year]
+    """Fetch a list of tender IDs modified within or starting from the target year."""
+    # Use mid-year offset (from YEAR_DATE_RANGES) to avoid the New Year midnight batch
+    # of automated zero-bid expirations.
+    date_range = YEAR_DATE_RANGES.get(year)
+    if date_range:
+        dt = datetime.fromisoformat(date_range[0])
+    else:
+        dt = datetime(year, 6, 1, tzinfo=timezone.utc)
+    offset = f"{dt.timestamp():.6f}"
     ids: list[str] = []
-    offset = None
 
-    print(f"  Fetching tender list for {year} (target: {limit} records)...")
+    print(f"  Fetching tender list for {year} (target: {limit} records, starting offset: {offset} [{dt.date()}])...")
 
     while len(ids) < limit:
         params: dict = {
             "limit": min(PAGE_SIZE, limit - len(ids)),
-            "opt_fields": "id,dateModified,status",
-            "dateModified": start_date,
+            "offset": offset,
         }
-        if offset:
-            params["offset"] = offset
 
         try:
             resp = session.get(BASE_URL, params=params, timeout=REQUEST_TIMEOUT)
@@ -81,15 +90,14 @@ def fetch_tender_list(session: requests.Session, year: int, limit: int) -> list[
             break
 
         data = resp.json()
-        items = data.get("items", [])
+        items = data.get("data", []) or data.get("items", [])
         if not items:
             break
 
-        # Filter to the target year by dateModified
         for item in items:
-            date_str = item.get("dateModified", "")
-            if date_str[:4] == str(year):
-                ids.append(item["id"])
+            ids.append(item["id"])
+            if len(ids) >= limit:
+                break
 
         next_page = data.get("next_page")
         if not next_page:
@@ -98,7 +106,7 @@ def fetch_tender_list(session: requests.Session, year: int, limit: int) -> list[
         print(f"    Collected {len(ids)}/{limit} IDs...", end="\r")
         time.sleep(SLEEP_BETWEEN_REQUESTS)
 
-    print(f"\n  Found {len(ids)} tender IDs for {year}.")
+    print(f"\n  Found {len(ids)} tender IDs.")
     return ids[:limit]
 
 

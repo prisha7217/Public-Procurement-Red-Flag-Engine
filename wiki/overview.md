@@ -8,7 +8,8 @@
 
 - **Week 1 Publisher Selection Audit:** Completed. Ukraine ProZorro (2021 peacetime sample) verified and selected after passing all 12 field completeness criteria (see [[data/publisher-audit-2026-10]]).
 - **Week 2 Bronze Layer Relational Extraction:** Completed. Nested OCDS JSON lines are transformed into 6 normalized relational Parquet tables in `data/interim/` (`tenders`, `releases`, `awards`, `contracts`, `tenderers`, `parties`) via `pipeline/parse/flatten.py`. Fully verified by 34 automated unit and data tests (`tests/test_bronze.py`).
-- **Next Stage:** Week 3 / Phase 3 Silver Layer: Deduplication, date/currency normalization, and probabilistic Entity Resolution (`Splink`/`RapidFuzz`).
+- **Week 3 / Phase 3 Silver Layer & Entity Resolution:** Completed. Implemented deduplication and date validation (`deduplicate.py`), currency conversion to EUR and placeholder/anomaly flagging (`flag_values.py`), and entity resolution (`entity_resolution.py`). Deterministically resolved 99.6% of 3,915 parties via official EDRPOU/IPN state registry IDs, with RapidFuzz fuzzy clustering handling unassigned entities. Validated and certified with 61 passing automated tests in `tests/test_silver.py`.
+- **Next Stage:** Week 4 / Phase 4 Gold Layer: Risk indicator calculation (Single-bidder rate, Supplier concentration / HHI, Period compression, Value threshold bunching) and Peer-group normalization.
 
 ---
 

@@ -90,4 +90,24 @@
 
 ---
 
+## [2026-10-18] code | Phase 4 Gold Layer Executed and Certified
+
+- **Bug Fixes during execution:**
+  - Fixed `AttributeError: 'list' object has no attribute 'get'` in `pipeline/indicators/peer_groups.py` by converting level labels list to a dictionary lookup.
+  - Initialized `pipeline/__init__.py` to turn `pipeline/` into a standard Python package.
+  - Injected `sys.path.insert(0, str(ROOT))` into `tests/test_gold.py` so unit tests import pipeline functions regardless of pytest execution context.
+- **Pipeline Execution Results:**
+  - `peer_groups.py`: 3,000 tenders assigned across 70 peer groups; 66/70 groups had $N \ge 11$; median group size 27.
+  - `compute_indicators.py`: computed 6 raw indicators across all tenders. Observed 90.8% single-bidder and 86.3% non-open procedure rates, reflecting wartime direct contracting under CMU Resolution 1178.
+  - `normalize.py`: computed within-peer-group percentile ranks (0.0–1.0). Neutralized systemic wartime baseline, assigning relative median scores ~0.50 to homogeneous groups.
+  - `composite_score.py`: produced Fazekas weighted composite percentiles and risk tiers: Low 1,501 (50.0%), Medium 742 (24.7%), High 438 (14.6%), Critical 319 (10.6%).
+  - `threshold_bunching.py`: detected statistically significant contract splitting ($p < 0.0001$, ratio 3.32x) at EUR 5,000 statutory threshold (73 below vs 22 above).
+- **Test Suite Certification:**
+  - Ran `pytest tests/test_gold.py -v`: **42/42 tests passing (100%)** in 1.37s.
+  - Phase 4 Gold Layer is fully certified.
+
+**Next action:** Phase 5 — Machine Learning & Anomaly Detection: Unsupervised outlier detection models (Isolation Forest, LOF, Autoencoder), composite ensembling, and SHAP explainability.
+
+---
+
 *Add new entries above this line.*

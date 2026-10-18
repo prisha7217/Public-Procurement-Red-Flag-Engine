@@ -29,14 +29,14 @@
 | [[concepts/ocds-data-model]] | OCDS structure: ocid, releases, parties, tender, award, contract | ✅ Written |
 | [[concepts/entity-resolution]] | Probabilistic record linkage — Fellegi-Sunter, blocking, scoring, clustering | ✅ Written |
 | [[concepts/peer-normalization]] | Why comparison within peer groups matters; group construction | ✅ Written |
-| [[concepts/risk-indicators]] | What a procurement red flag is; indicator design principles | 🔲 To write |
-| [[concepts/composite-score]] | How indicators combine to a 0-100 percentile | 🔲 To write |
+| [[concepts/risk-indicators]] | What a procurement red flag is; 6 core indicator definitions | ✅ Written |
+| [[concepts/composite-score]] | Fazekas weights, percentile calibration, and risk tiers | ✅ Written |
 | [[concepts/isolation-forest]] | How Isolation Forest detects anomalies | 🔲 To write |
 | [[concepts/lightgbm-shap]] | Gradient boosting + SHAP explanations | 🔲 To write |
 | [[concepts/validation-without-labels]] | Multi-pronged validation when ground truth is absent | ✅ Written |
 | [[concepts/bronze-silver-gold]] | Layered data warehouse pattern | ✅ Written |
-| [[concepts/threshold-bunching]] | McCrary density test for value clustering near thresholds | 🔲 To write |
-| [[concepts/herfindahl-hirschman-index]] | HHI concentration index — definition and procurement use | 🔲 To write |
+| [[concepts/threshold-bunching]] | Bandwidth test for value clustering near legal thresholds | ✅ Written |
+| [[concepts/herfindahl-hirschman-index]] | HHI concentration index — definition and procurement use | ✅ Written |
 
 ### 🏢 Entities
 *Publisher profiles, key organizations*
@@ -55,7 +55,7 @@
 |------|--------|
 | [[questions/publisher-selection-audit]] | ✅ Answered — Ukraine ProZorro selected |
 | [[questions/er-blocking-strategy]] | 🔲 Week 3 |
-| [[questions/peer-group-minimum-size]] | 🔲 Week 4 |
+| [[questions/peer-group-minimum-size]] | ✅ Answered — 4-level fallback hierarchy ($N \ge 10$) |
 | [[questions/weight-sensitivity-approach]] | 🔲 Week 5 |
 
 ### 📊 Data
@@ -86,4 +86,4 @@ See [[log]] for the chronological record of all wiki operations.
 
 ---
 
-*Last updated: 2026-10-18 | Concepts written: 5 | Questions answered: 1 | Data audits: 1*
+*Last updated: 2026-10-18 | Concepts written: 9 | Questions answered: 2 | Data audits: 1*

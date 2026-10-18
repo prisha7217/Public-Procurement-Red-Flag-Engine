@@ -31,3 +31,6 @@ that scores capture real procurement anomalies rather than noise.
 - All conclusions are probabilistic and should trigger human triage,
   not automated sanctions.
 - Results will improve meaningfully with a larger dataset (≥ 50k tenders).
+
+---
+*Dataset: 10,000 tenders · ProZorro Ukraine · June 2021 · Pipeline version 0.2.0*

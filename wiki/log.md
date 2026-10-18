@@ -202,6 +202,79 @@
 
 ---
 
+## [2026-10-18] scale | 10,000-Record Production Run — Full Pipeline Certified (207/207 Tests Passed)
+
+- **Dataset Scaled:** Downloaded 10,000 OCDS tender releases from Ukraine ProZorro peacetime window (June 2021) via `pipeline/ingest/quick_fetch.py` (`prozorro_sample_2021.jsonl`, 137.4 MB). Prior pilot used 3,000 records.
+- **End-to-End Pipeline Executed:** All 14 stages of `pipeline/run_pipeline.py` completed successfully on the expanded dataset.
+- **Full Test Suite Certified:** 207/207 tests passing (100%) across Bronze, Silver, Gold, ML, Competition, and App layers. Updated `test_get_master_data` assertion to support dynamic dataset sizes.
+
+### Gold Layer Results (10,000 tenders)
+
+| Metric | Value |
+|--------|-------|
+| Total tenders | 10,000 |
+| Unique buyers | 4,060 |
+| CPV 2-digit sectors | 46 |
+| Peer groups | 95 |
+| Median contract value (EUR) | €69.01 |
+| Mean contract value (EUR) | €2,415.33 |
+| Max contract value (EUR) | €1,573,994.73 |
+
+**Risk tier distribution:**
+
+| Tier | Count | Share |
+|------|-------|-------|
+| Low | 5,000 | 50.0% |
+| Medium | 2,497 | 25.0% |
+| High | 1,527 | 15.3% |
+| Critical | 976 | 9.8% |
+
+**Composite score:** mean 0.5022, std 0.0664, range [0.2658, 0.7375].
+
+**Indicator prevalence:**
+
+| Indicator | Count | Rate |
+|-----------|-------|------|
+| `ind_single_bidder` | 9,272 | 92.7% |
+| `ind_non_open` | 8,989 | 89.9% |
+| `ind_repeat_winner` | 4,600 | 46.0% |
+| `ind_short_window` | 709 | 7.1% |
+| `ind_award_overrun` | 8 | 0.1% |
+
+### Phase 5 ML Results (10,000 tenders)
+
+- **Anomaly detection (IF + LOF ensemble):** 1,000 tenders flagged (10.0% target cutoff maintained).
+- **Weight perturbation stability:** Spearman ρ = 0.9261 (min_rho = 0.4914 across 500 Dirichlet draws) → **Strong**.
+- **Rank correlation composite vs anomaly:** ρ = −0.0801, p = 1.06 × 10⁻¹⁵ → the unsupervised ML layer identifies structurally different patterns from the rule-based composite, as expected.
+- **Convergent validity (award overrun):** ρ = 0.0307, p = 2.17 × 10⁻³ → marginal signal.
+- **Within-peer-group rank stability (91 groups):** ρ = 0.0402.
+
+### Phase 6 Competition-Expectation Model Results (10,000 tenders)
+
+| Split | AUC-ROC | Brier Score | Precision (Single) | Recall (Single) |
+|-------|---------|-------------|-------------------|----------------|
+| val   | 0.9972  | 0.0157      | 0.996             | 0.981          |
+| test  | 0.9978  | 0.0107      | 0.999             | 0.988          |
+
+- **Split method:** stratified random (70/15/15) — dataset is single-month so temporal split not applicable.
+- **Splits:** train 7,000 / val 1,500 / test 1,500.
+- **Unexpectedly uncompetitive (residual ≥ 0.40):** 143 / 10,000 contracts (1.4%).
+- **Top SHAP driver:** `buyer_prior_rate` (mean |SHAP| = 1.54).
+
+### Threshold Bunching
+
+| Threshold (EUR) | p-value | Significant |
+|-----------------|---------|-------------|
+| 5,000 | < 0.0001 | Yes (χ² = 82.16) |
+| 12,500 | 0.047 | Yes (χ² = 3.95) |
+| 37,500 | 0.366 | No |
+
+Contract splitting below the EUR 5,000 statutory threshold remains statistically significant at the 10,000-record scale (χ² = 82.16).
+
+**Next action:** Source ingestion Phase 8 — ingest Fazekas et al. paper, OCDS standard documentation, and OCP red-flag guidance.
+
+---
+
 *Add new entries above this line.*
 
 

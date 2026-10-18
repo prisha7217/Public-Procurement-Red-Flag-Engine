@@ -68,9 +68,10 @@ See [`docs/validation.md`](validation.md) for all metrics including ER precision
 ## Data Provenance
 
 Data source: Open Contracting Partnership Data Registry  
-Publisher: [To be completed after Week 1 audit]  
-Licence: [To be completed]  
-Coverage: [Date range and contract count]
+Publisher: Ukraine ProZorro (Prozorro.gov.ua) — OCDS publisher code `UA`  
+Licence: Open data — Creative Commons Attribution 4.0 (CC-BY 4.0)  
+Coverage: 10,000 tender releases · June 2021 peacetime window · 4,060 unique buyers · 46 CPV 2-digit sectors  
+File: `data/raw/prozorro_sample_2021.jsonl` (137.4 MB)
 
 ---
 

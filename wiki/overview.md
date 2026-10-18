@@ -4,15 +4,17 @@
 
 ---
 
-## Current State (2026-10-18)
+## Current State (2026-10-18) — Production Scale: 10,000 Tenders
 
-- **Week 1 Publisher Selection Audit:** Completed. Ukraine ProZorro (2021 peacetime sample) verified and selected after passing all 12 field completeness criteria (see [[data/publisher-audit-2026-10]]).
-- **Week 2 Bronze Layer Relational Extraction:** Completed. Nested OCDS JSON lines are transformed into 6 normalized relational Parquet tables in `data/interim/` (`tenders`, `releases`, `awards`, `contracts`, `tenderers`, `parties`) via `pipeline/parse/flatten.py`. Fully verified by 34 automated unit and data tests (`tests/test_bronze.py`).
-- **Week 3 / Phase 3 Silver Layer & Entity Resolution:** Completed. Implemented deduplication and date validation (`deduplicate.py`), currency conversion to EUR and placeholder/anomaly flagging (`flag_values.py`), and entity resolution (`entity_resolution.py`). Deterministically resolved 99.6% of 3,915 parties via official EDRPOU/IPN state registry IDs, with RapidFuzz fuzzy clustering handling unassigned entities. Validated and certified with 61 passing automated tests in `tests/test_silver.py`.
-- **Week 4 / Phase 4 Gold Layer & Risk Indicators:** Completed. Implemented peer group assignment with 4-level fallback hierarchy (`peer_groups.py`), 6 core risk indicators (`compute_indicators.py`), peer-group percentile normalization (`normalize.py`), weighted composite scoring with calibrated risk tiers (`composite_score.py`), and value threshold bunching discontinuity tests (`threshold_bunching.py`). Confirmed with **42/42 passing automated tests** in `tests/test_gold.py`.
-- **Week 5 / Phase 5 Machine Learning & Anomaly Detection:** Completed. Built a 21-feature ML matrix (`features.py`), fitted an unsupervised Isolation Forest + LOF ensemble (`anomaly.py`) flagging the top 10% (300 contracts) as anomalies, computed exact TreeExplainer SHAP values via a LightGBM surrogate achieving 100% agreement (`explain.py`), and executed 4 label-free validation tests (`validate.py`). Confirmed with **44/44 passing automated tests** in `tests/test_models.py`.
-- **Week 6 / Phase 6 Interactive Streamlit Dashboard:** Completed. Built a comprehensive multi-page Streamlit application in `app/` featuring `Home.py` (executive overview, triage KPIs, bivariate concordance plot), `1_Contract_Explorer.py` (interactive search, indicator scorecard, local SHAP explainability bar charts), `2_Buyer_Risk.py` (buyer concentration, spend vs repeat winner bubble plot, buyer audits), `3_Indicators_&_Integrity.py` (correlation heatmaps, McCrary threshold bunching tests), and `4_Methodology_&_Validation.py` (responsible use model card, validation report, innocent explanations catalog).
-- **Next Stage:** End-to-end user verification and scaling data pipeline to larger multi-month/multi-year OCDS datasets.
+- **Publisher Selection Audit:** Completed. Ukraine ProZorro (2021 peacetime sample) verified and selected after passing all 12 field completeness criteria (see [[data/publisher-audit-2026-10]]).
+- **Bronze Layer Relational Extraction:** Completed. OCDS JSON lines → 6 normalized Parquet tables in `data/interim/`. Certified by 34 automated tests.
+- **Silver Layer & Entity Resolution:** Completed. Deterministically resolved 99.6% of unique parties via EDRPOU/IPN registry codes; RapidFuzz fuzzy clustering handles remainder. Certified by 61 automated tests.
+- **Gold Layer & Risk Indicators (10,000 tenders):** Completed. 95 peer groups; 6 risk indicators; Fazekas weighted composite. **Risk tier distribution: Low 5,000 (50.0%) / Medium 2,497 (25.0%) / High 1,527 (15.3%) / Critical 976 (9.8%).** Contract splitting statistically significant at EUR 5,000 threshold (χ² = 82.16, p < 0.0001). Certified by 42 tests.
+- **Phase 5 ML & Anomaly Detection (10,000 tenders):** Completed. IF + LOF ensemble flags **1,000 tenders (10.0%)** as multivariate anomalies. LightGBM surrogate SHAP achieves 100% agreement. Weight perturbation stability ρ = 0.9261 (min_rho = 0.4914, Strong). Certified by 44 tests.
+- **Phase 6 Competition-Expectation Model (10,000 tenders):** Completed. LightGBM classifier (AUC-ROC 0.998, Brier 0.011 on test split). **143 contracts (1.4%) flagged as unexpectedly uncompetitive** (residual ≥ 0.40). Top SHAP driver: `buyer_prior_rate`. Certified by 20 tests.
+- **Interactive Streamlit Dashboard:** Completed. 5-page multi-page app: Home (executive KPI triage), Contract Explorer (search + SHAP explanations + competition signal), Buyer Risk (league table + bubble chart), Indicators & Integrity (heatmap + bunching tests), Methodology & Validation (model card, responsible use).
+- **Full Test Suite:** **207/207 tests passing** across all layers.
+- **Next Stage:** Source ingestion Phase 8 — ingest Fazekas et al., OCDS standard, and OCP red-flag guidance into wiki.
 
 ---
 

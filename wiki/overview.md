@@ -6,7 +6,9 @@
 
 ## Current State (2026-10-18)
 
-Week 1 Publisher Selection Audit is completed. Ukraine ProZorro (2021 peacetime window) has been verified and selected after passing all 12 field completeness criteria (including 89.1% bidder count presence in competitive procedures). The project is ready for Step 2: Bronze → Silver relational schema parsing.
+- **Week 1 Publisher Selection Audit:** Completed. Ukraine ProZorro (2021 peacetime sample) verified and selected after passing all 12 field completeness criteria (see [[data/publisher-audit-2026-10]]).
+- **Week 2 Bronze Layer Relational Extraction:** Completed. Nested OCDS JSON lines are transformed into 6 normalized relational Parquet tables in `data/interim/` (`tenders`, `releases`, `awards`, `contracts`, `tenderers`, `parties`) via `pipeline/parse/flatten.py`. Fully verified by 34 automated unit and data tests (`tests/test_bronze.py`).
+- **Next Stage:** Week 3 / Phase 3 Silver Layer: Deduplication, date/currency normalization, and probabilistic Entity Resolution (`Splink`/`RapidFuzz`).
 
 ---
 

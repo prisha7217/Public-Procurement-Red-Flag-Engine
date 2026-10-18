@@ -26,7 +26,7 @@
 
 | Page | Description | Status |
 |------|-------------|--------|
-| [[concepts/ocds-data-model]] | OCDS structure: ocid, releases, parties, tender, award, contract | 🔲 To write |
+| [[concepts/ocds-data-model]] | OCDS structure: ocid, releases, parties, tender, award, contract | ✅ Written |
 | [[concepts/entity-resolution]] | Probabilistic record linkage — Fellegi-Sunter, blocking, scoring, clustering | 🔲 To write |
 | [[concepts/peer-normalization]] | Why comparison within peer groups matters; group construction | 🔲 To write |
 | [[concepts/risk-indicators]] | What a procurement red flag is; indicator design principles | 🔲 To write |
@@ -34,7 +34,7 @@
 | [[concepts/isolation-forest]] | How Isolation Forest detects anomalies | 🔲 To write |
 | [[concepts/lightgbm-shap]] | Gradient boosting + SHAP explanations | 🔲 To write |
 | [[concepts/validation-without-labels]] | Multi-pronged validation when ground truth is absent | 🔲 To write |
-| [[concepts/bronze-silver-gold]] | Layered data warehouse pattern | 🔲 To write |
+| [[concepts/bronze-silver-gold]] | Layered data warehouse pattern | ✅ Written |
 | [[concepts/threshold-bunching]] | McCrary density test for value clustering near thresholds | 🔲 To write |
 | [[concepts/herfindahl-hirschman-index]] | HHI concentration index — definition and procurement use | 🔲 To write |
 

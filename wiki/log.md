@@ -32,6 +32,24 @@
 
 **Next action:** Step 2 — Bronze → Silver relational schema parsing (`releases` → `tenders`, `buyers`, `bids`, `awards` Parquet tables).
 
+## [2026-10-18] parse | Phase 2 Bronze Layer Implemented and Verified (34/34 Tests Passed)
+
+- Implemented `pipeline/parse/flatten.py` to transform nested OCDS JSONL records into 6 normalised Parquet tables in `data/interim/`:
+  - `releases.parquet` (3,000 rows)
+  - `tenders.parquet` (3,000 rows)
+  - `awards.parquet` (3,022 rows)
+  - `contracts.parquet` (2,942 rows)
+  - `tenderers.parquet` (3,316 rows)
+  - `parties.parquet` (6,729 rows)
+- Identified and resolved ProZorro-specific structural idiosyncrasies:
+  - Process identifier mapped via fallback hierarchy (`ocid` -> `tenderID` -> `id`).
+  - Parties synthesized across buyers (`procuringEntity`), awardees (`awards[].suppliers[]`), and bidders (`bids[].tenderers[]`).
+- Authored test suite `tests/test_bronze.py` (34 test cases across table completeness, schema types, non-null `ocid` constraints, date validity, and cross-table referential integrity).
+- Ran automated test suite: 100% passing (34 passed in 0.69s).
+- Documented findings in `docs/data_issues.md`.
+
+**Next action:** Phase 3 — Silver Layer: Deduplication, date/currency normalization, and Entity Resolution (Splink / RapidFuzz).
+
 ---
 
 *Add new entries above this line.*

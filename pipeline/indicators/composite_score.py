@@ -63,10 +63,13 @@ WEIGHTS: dict[str, float] = {
     "score_repeat_winner": 0.10,
 }
 
-# Risk tier thresholds (based on composite_pctile)
+# Pre-configured operational triage thresholds (based on composite_pctile).
+# Note: These cutoffs define investigative capacity allocations (e.g. top 10% Critical,
+# top 25% combined High + Critical) calibrated to auditor review bandwidth, rather than
+# empirical rate discoveries.
 TIER_THRESHOLDS: list[tuple[float, str]] = [
-    (0.90, "Critical"),
-    (0.75, "High"),
+    (0.90, "Critical"),  # Top 10% priority capacity
+    (0.75, "High"),      # Top 25% combined high-priority capacity
     (0.50, "Medium"),
     (0.00, "Low"),
 ]

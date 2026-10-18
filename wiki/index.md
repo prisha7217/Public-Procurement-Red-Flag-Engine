@@ -30,13 +30,14 @@
 | [[concepts/entity-resolution]] | Probabilistic record linkage — Fellegi-Sunter, blocking, scoring, clustering | ✅ Written |
 | [[concepts/peer-normalization]] | Why comparison within peer groups matters; group construction | ✅ Written |
 | [[concepts/risk-indicators]] | What a procurement red flag is; 6 core indicator definitions | ✅ Written |
-| [[concepts/composite-score]] | Fazekas weights, percentile calibration, and risk tiers | ✅ Written |
+| [[concepts/composite-score]] | Heuristic weights (Fazekas-inspired), percentile calibration, and risk tiers | ✅ Written |
 | [[concepts/isolation-forest]] | How Isolation Forest and LOF detect anomalies | ✅ Written |
 | [[concepts/lightgbm-shap]] | Gradient boosting surrogate + SHAP explanations | ✅ Written |
 | [[concepts/validation-without-labels]] | Multi-pronged validation when ground truth is absent | ✅ Written |
 | [[concepts/bronze-silver-gold]] | Layered data warehouse pattern | ✅ Written |
 | [[concepts/threshold-bunching]] | Bandwidth test for value clustering near legal thresholds | ✅ Written |
 | [[concepts/herfindahl-hirschman-index]] | HHI concentration index — definition and procurement use | ✅ Written |
+| [[concepts/competition-expectation-model]] | GroupKFold OOF residual flagging of unexpectedly uncompetitive tenders | ✅ Written |
 | [[concepts/responsible-use-of-risk-scores]] | Ethical boundaries, triage protocols, model cards, and innocent explanations | ✅ Written |
 
 ### 🏢 Entities
@@ -87,4 +88,4 @@ See [[log]] for the chronological record of all wiki operations.
 
 ---
 
-*Last updated: 2026-10-18 | Dataset: 10,000 tenders (ProZorro June 2021) | Concepts written: 12 | Questions answered: 4 | Data audits: 1 | Tests passing: 207/207*
+*Last updated: 2026-10-18 | Dataset: 10,000 tenders (ProZorro June 2021) | Concepts written: 13 | Questions answered: 4 | Data audits: 1 | Tests passing: 213/213*

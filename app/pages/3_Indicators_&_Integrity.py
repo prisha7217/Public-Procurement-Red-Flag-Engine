@@ -154,9 +154,16 @@ with tab_bunching:
     if not bunching_df.empty:
         chart_rows = []
         for _, row in bunching_df.iterrows():
-            thresh = f"EUR {row['threshold_eur']:,}"
-            chart_rows.append({"Threshold": thresh, "Side": "Below Threshold (Avoidance Window)", "Count": row["count_below"]})
-            chart_rows.append({"Threshold": thresh, "Side": "Above Threshold (Open Tender Window)", "Count": row["count_above"]})
+            if "threshold_uah" in row and pd.notnull(row["threshold_uah"]):
+                t_label = f"{row['threshold_uah']:,.0f} UAH"
+                if row.get("is_placebo", False):
+                    t_label += " [Placebo]"
+                else:
+                    t_label += " [Statutory]"
+            else:
+                t_label = f"EUR {row['threshold_eur']:,}"
+            chart_rows.append({"Threshold": t_label, "Side": "Below Threshold (Avoidance Window)", "Count": row["count_below"]})
+            chart_rows.append({"Threshold": t_label, "Side": "Above Threshold (Open Tender Window)", "Count": row["count_above"]})
 
         chart_df = pd.DataFrame(chart_rows)
 
@@ -185,38 +192,89 @@ with tab_bunching:
         )
         st.plotly_chart(fig_bunch, use_container_width=True)
 
-        st.markdown("#### Discontinuity Test Statistics")
+        st.markdown("#### Econometric Discontinuity & Excess Mass Test Statistics")
         summary_table = bunching_df.copy()
-        summary_table["threshold_eur"] = summary_table["threshold_eur"].apply(lambda v: f"EUR {v:,}")
-        summary_table["bandwidth_eur"] = summary_table["bandwidth_eur"].apply(lambda v: f"±EUR {v:,}")
-        summary_table["ratio"] = summary_table["ratio"].apply(lambda v: f"{v:.2f}x" if pd.notnull(v) else "—")
-        summary_table["chi2_stat"] = summary_table["chi2_stat"].apply(lambda v: f"{v:.2f}" if pd.notnull(v) else "—")
-        summary_table["p_value"] = summary_table["p_value"].apply(lambda v: f"{v:.4f}" if pd.notnull(v) else "—")
-        summary_table["significant"] = summary_table["significant"].apply(lambda s: "STATISTICALLY SIGNIFICANT" if s else "NOT SIGNIFICANT")
 
-        st.dataframe(
-            summary_table.rename(
-                columns={
-                    "threshold_eur": "Statutory Threshold",
-                    "bandwidth_eur": "Bandwidth",
-                    "count_below": "Count Below",
-                    "count_above": "Count Above",
-                    "ratio": "Avoidance Ratio",
-                    "chi2_stat": "Chi-Squared",
-                    "p_value": "p-value",
-                    "significant": "Bunching Conclusion",
-                }
-            ),
-            use_container_width=True,
-            hide_index=True,
-        )
+        if "threshold_uah" in summary_table.columns:
+            summary_table["threshold_display"] = summary_table.apply(
+                lambda r: f"{r['threshold_uah']:,.0f} UAH (≈ €{r['threshold_eur']:,.0f})", axis=1
+            )
+            summary_table["type_display"] = summary_table["is_placebo"].apply(
+                lambda p: "Placebo Control" if p else "Statutory Cliff"
+            )
+            summary_table["bandwidth_display"] = summary_table["bandwidth_uah"].apply(lambda v: f"±{v:,.0f} UAH (10%)")
+            summary_table["cf_display"] = summary_table["counterfactual"].apply(lambda v: f"{v:.1f}" if pd.notnull(v) else "—")
+            summary_table["excess_display"] = summary_table["excess_mass"].apply(lambda v: f"{v:+.1f}" if pd.notnull(v) else "—")
+            summary_table["b_display"] = summary_table["b"].apply(lambda v: f"{v:+.2f}" if pd.notnull(v) else "—")
+            summary_table["p_val_display"] = summary_table["p_value"].apply(lambda v: f"{v:.4f}" if pd.notnull(v) else "—")
+            summary_table["conclusion"] = summary_table.apply(
+                lambda r: "⚠️ SIGNIFICANT BUNCHING" if r["significant"] else ("✓ PLACEBO PASSED (No Cliff)" if r.get("is_placebo", False) else "NOT SIGNIFICANT"),
+                axis=1
+            )
+
+            st.dataframe(
+                summary_table[[
+                    "threshold_display",
+                    "type_display",
+                    "bandwidth_display",
+                    "count_below",
+                    "count_above",
+                    "cf_display",
+                    "excess_display",
+                    "b_display",
+                    "p_val_display",
+                    "conclusion",
+                ]].rename(
+                    columns={
+                        "threshold_display": "Threshold Boundary",
+                        "type_display": "Threshold Type",
+                        "bandwidth_display": "Bandwidth",
+                        "count_below": "Observed Below",
+                        "count_above": "Observed Above",
+                        "cf_display": "Counterfactual",
+                        "excess_display": "Excess Mass",
+                        "b_display": "Normalized Excess (b)",
+                        "p_val_display": "p-value",
+                        "conclusion": "Econometric Conclusion",
+                    }
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
+        else:
+            summary_table["threshold_eur"] = summary_table["threshold_eur"].apply(lambda v: f"EUR {v:,}")
+            summary_table["bandwidth_eur"] = summary_table["bandwidth_eur"].apply(lambda v: f"±EUR {v:,}")
+            summary_table["ratio"] = summary_table["ratio"].apply(lambda v: f"{v:.2f}x" if pd.notnull(v) else "—")
+            summary_table["chi2_stat"] = summary_table["chi2_stat"].apply(lambda v: f"{v:.2f}" if pd.notnull(v) else "—")
+            summary_table["p_value"] = summary_table["p_value"].apply(lambda v: f"{v:.4f}" if pd.notnull(v) else "—")
+            summary_table["significant"] = summary_table["significant"].apply(lambda s: "STATISTICALLY SIGNIFICANT" if s else "NOT SIGNIFICANT")
+
+            st.dataframe(
+                summary_table.rename(
+                    columns={
+                        "threshold_eur": "Statutory Threshold",
+                        "bandwidth_eur": "Bandwidth",
+                        "count_below": "Count Below",
+                        "count_above": "Count Above",
+                        "ratio": "Avoidance Ratio",
+                        "chi2_stat": "Chi-Squared",
+                        "p_value": "p-value",
+                        "significant": "Bunching Conclusion",
+                    }
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
 
         st.markdown(
             """
             <div style="font-size: 0.84rem; color: #64748B; margin-top: 0.75rem;">
-                <strong>Statistical Interpretation:</strong> A statistically significant p-value (&lt; 0.05) indicates that the 
-                clustering of contract values immediately below the statutory boundary deviates from a smooth continuous density, 
-                providing empirical evidence of strategic threshold avoidance.
+                <strong>Econometric Diagnostic Notes:</strong><br>
+                • <strong>50k & 200k UAH Statutory Cliffs:</strong> Tested in native currency under Ukrainian Public Procurement Law No. 922-VIII.
+                Significant excess mass ($b > 0$, $p < 0.0001$) indicates systemic threshold avoidance and contract splitting.<br>
+                • <strong>Polynomial Counterfactual (Chetty / Kleven):</strong> Controls for the natural power-law downward slope of contract sizes.<br>
+                • <strong>100k & 350k UAH Placebo Controls:</strong> Evaluated at non-statutory levels where no legal cliff exists. Non-significance confirms 
+                that the observed bunching is a genuine behavioral response to regulation, not an empirical artifact.
             </div>
             """,
             unsafe_allow_html=True,

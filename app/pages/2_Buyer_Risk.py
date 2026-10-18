@@ -95,13 +95,14 @@ with b_c2:
         unsafe_allow_html=True,
     )
 with b_c3:
-    avg_hhi = buyer_group["mean_hhi"].mean()
+    valid_hhi_buyers = buyer_group[buyer_group["total_tenders"] >= 5]
+    avg_hhi = valid_hhi_buyers["mean_hhi"].mean() if not valid_hhi_buyers.empty else 0.0
     st.markdown(
         f"""
         <div class="metric-card">
             <div class="metric-label">Mean Supplier HHI</div>
-            <div class="metric-value">{avg_hhi:.2f}</div>
-            <div class="metric-sub">1.0 = absolute monopoly awardee</div>
+            <div class="metric-value">{avg_hhi:,.0f}</div>
+            <div class="metric-sub">Authorities with N ≥ 5 (10,000 = monopoly)</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -125,7 +126,13 @@ st.markdown("<br>", unsafe_allow_html=True)
 st.markdown("### Market Dynamics: Spend Volume vs. Repeat Winner Prevalence")
 st.caption("Bubble size indicates tender count; color scale represents mean composite risk percentile.")
 
-min_tenders = st.slider("Minimum tenders awarded by authority to display:", min_value=1, max_value=15, value=2)
+min_tenders = st.slider(
+    "Minimum tenders awarded by authority to display:",
+    min_value=1,
+    max_value=20,
+    value=5,
+    help="Statistical threshold: concentration metrics (HHI, repeat winner) are only reliable for authorities with sufficient history (N >= 5)."
+)
 plot_buyers = buyer_group[buyer_group["total_tenders"] >= min_tenders].copy()
 
 if not plot_buyers.empty:
@@ -143,7 +150,7 @@ if not plot_buyers.empty:
             "mean_risk_pctile": ":.2f",
             "single_bidder_rate": ":.1%",
             "repeat_winner_rate": ":.1%",
-            "mean_hhi": ":.2f",
+            "mean_hhi": ":.0f",
         },
         labels={
             "repeat_winner_rate": "Repeat Winner Rate",
@@ -184,16 +191,33 @@ with b_filter_col1:
         format_func=lambda x: x[0],
     )[1]
 
-table_buyers = buyer_group.sort_values(by=sort_by, ascending=False).head(50).copy()
+with b_filter_col2:
+    filter_min_5 = st.checkbox(
+        "Show only authorities with N ≥ 5 tenders",
+        value=True,
+        help="Hides low-volume authorities where concentration metrics are mathematically degenerate.",
+    )
+
+if filter_min_5:
+    ranked_source = buyer_group[buyer_group["total_tenders"] >= 5].copy()
+else:
+    ranked_source = buyer_group.copy()
+
+ranked_source["history_badge"] = ranked_source["total_tenders"].apply(
+    lambda n: "Robust (N ≥ 5)" if n >= 5 else "[Insufficient History (N < 5)]"
+)
+
+table_buyers = ranked_source.sort_values(by=sort_by, ascending=False).head(50).copy()
 table_buyers["total_spend_eur"] = table_buyers["total_spend_eur"].apply(lambda v: f"EUR {v:,.0f}")
 table_buyers["mean_risk_pctile"] = table_buyers["mean_risk_pctile"].apply(lambda v: f"{v*100:.1f}%")
 table_buyers["single_bidder_rate"] = table_buyers["single_bidder_rate"].apply(lambda v: f"{v*100:.0f}%")
-table_buyers["repeat_winner_rate"] = table_buyers["repeat_winner_rate"].apply(lambda v: f"{v*100:.0f}%")
-table_buyers["mean_hhi"] = table_buyers["mean_hhi"].apply(lambda v: f"{v:.2f}")
+table_buyers["repeat_winner_rate"] = table_buyers["repeat_winner_rate"].apply(lambda v: f"{v*100:.0f}%" if pd.notnull(v) else "—")
+table_buyers["mean_hhi"] = table_buyers["mean_hhi"].apply(lambda v: f"{v:,.0f}" if pd.notnull(v) else "—")
 
 st.dataframe(
     table_buyers[[
         "buyer_name",
+        "history_badge",
         "total_tenders",
         "total_spend_eur",
         "mean_risk_pctile",
@@ -204,6 +228,7 @@ st.dataframe(
     ]].rename(
         columns={
             "buyer_name": "Contracting Authority",
+            "history_badge": "Data Reliability",
             "total_tenders": "Tenders",
             "total_spend_eur": "Spend (EUR)",
             "mean_risk_pctile": "Mean Risk %ile",
@@ -226,7 +251,16 @@ buyer_names = sorted(buyer_group["buyer_name"].unique().tolist())
 selected_b_name = st.selectbox("Select Authority to Inspect:", options=buyer_names, index=0)
 
 b_contracts = df[df["buyer_name"] == selected_b_name]
-st.caption(f"Showing {len(b_contracts)} contracts for {selected_b_name}")
+n_contracts = len(b_contracts)
+
+if n_contracts < 5:
+    st.warning(
+        f"⚠️ **[Insufficient History (N = {n_contracts} < 5)]**: "
+        "This contracting authority has fewer than 5 tenders in the observation window. "
+        "Supplier concentration (HHI) and repeat-winner indicators are suppressed to prevent false-positive monopoly flags from small-sample artifacts."
+    )
+else:
+    st.success(f"✅ **[Sufficient History (N = {n_contracts})]**: Sample size meets statistical threshold for institutional concentration indices.")
 
 b_sub_cols = [
     "ocid",

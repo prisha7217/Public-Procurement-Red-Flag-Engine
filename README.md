@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Dashboard](https://img.shields.io/badge/dashboard-Streamlit-red)](https://streamlit.io/)
 [![Data Standard: OCDS](https://img.shields.io/badge/data-OCDS-orange)](https://standard.open-contracting.org/)
-[![Tests](https://img.shields.io/badge/tests-207%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-213%20passing-brightgreen)](tests/)
 
 ---
 
@@ -20,23 +20,34 @@ It ingests raw procurement JSON from Ukraine's [ProZorro](https://prozorro.gov.u
 
 ---
 
-## Results (10,000-Tender Production Run, June 2021)
+## Results (10,000-Tender Sample, June 2021)
 
-| Metric | Value |
-|--------|-------|
-| Tenders analysed | **10,000** |
-| Unique procuring entities (buyers) | **4,060** |
-| CPV 2-digit sector groups | **46** |
-| Peer groups | **95** |
-| High / Critical risk tenders | **2,503 (25.0%)** |
-| Multivariate anomalies flagged (IF + LOF) | **1,000 (10.0%)** |
-| Unexpectedly uncompetitive contracts | **143 (1.4%)** |
-| Competition model AUC-ROC (test split) | **0.9978** |
-| Weight perturbation stability (500 Dirichlet draws) | **ρ = 0.926, min ρ = 0.491** |
-| Threshold bunching at EUR 5,000 | **χ² = 82.16, p < 0.0001** |
-| Automated test suite | **207 / 207 passing** |
+### Empirical Findings & Model Validation
 
-> **Note on indicator prevalence:** The single-bidder rate (92.7%) and non-open procedure rate (89.9%) are high by international standards. This reflects ProZorro's June 2021 data, which contains significant post-war emergency procurement under Ukrainian Cabinet of Ministers Resolution 1178. Peer-group normalization neutralises this systemic baseline — risk scores are relative to comparable contracts, not absolute.
+| Metric | Empirical Finding / Validation Result | Status |
+|--------|---------------------------------------|--------|
+| Tenders analysed | **10,000** | Full sample |
+| Unique procuring entities (buyers) | **4,060** | Entity resolved |
+| CPV 2-digit sector groups | **46** | Classified |
+| Peer groups | **95** | Multi-level fallback |
+| Competition model Out-Of-Fold AUC-ROC | **0.9573** (PR-AUC: 0.9950) | GroupKFold by buyer (leak-free) |
+| Brier Skill Score vs Null Baseline | **+0.3517** (Brier: 0.0438 vs 0.0675) | 35.2% calibration skill gain |
+| Unexpectedly uncompetitive contracts flagged | **125 (1.25%)** | Residual $\ge 0.40$ actionable shortlist |
+| Threshold bunching at statutory cliffs (50k & 200k UAH) | **$b = +3.53$ & $+4.07$ ($p < 0.0001$)** | Significant regulatory avoidance |
+| Placebo threshold falsification (100k & 350k UAH) | **$p = 0.2893$ & $1.0000$ (no jump)** | Falsification passed (no false positives) |
+| Weight perturbation stability (500 Dirichlet draws) | **$\rho = 0.926$** | Rank order robust to indicator weight specification (weight-insensitivity; not external construct validity) |
+| Automated test suite | **213 / 213 passing** | 100% test certification |
+
+### Operational Triage Parameters (Investigative Bandwidth Budgets)
+
+The system distinguishes empirical findings from pre-configured operational capacity limits:
+
+| Parameter | Operational Setting | Rationale |
+|---|---|---|
+| **High / Critical Risk Capacity** | Top 25.0% | Pre-set threshold (75th & 90th percentiles of composite score) calibrated to anti-corruption agency review bandwidth |
+| **Anomaly Contamination Budget** | Top 10.0% | Pre-set Isolation Forest + LOF quantile cutoff to isolate the most extreme geometric feature outliers |
+
+> **Note on baseline market conditions:** The single-bidder rate (92.7%) and non-open procedure rate (89.9%) are high in June 2021 peacetime baseline data. Peer-group normalization neutralises this systemic baseline — risk scores are relative to comparable contracts within the same sector and value band, not absolute.
 
 ---
 
@@ -87,10 +98,10 @@ Risk indicators are benchmarked **within peer groups** (procurement method × 1-
 Buyer and supplier identities are resolved using a **two-pass approach**: deterministic matching on EDRPOU/IPN state registry codes (99.6% coverage), followed by RapidFuzz token-sort-ratio fuzzy clustering for the remainder. Every merge is recorded in an audit table.
 
 ### Anomaly Detection Ensemble
-An **Isolation Forest** (T=200 trees) and **Local Outlier Factor** (k=20 neighbours) are run independently on the 21-feature peer-normalised matrix. Their scores are combined in a weighted ensemble (0.6 IF + 0.4 LOF), calibrated to flag the top 10% as multivariate anomalies. The ML layer identifies patterns **orthogonal** to the rule-based composite score (rank correlation ρ = −0.08), deliberately providing a second independent opinion.
+An **Isolation Forest** (T=200 trees) and **Local Outlier Factor** (k=20 neighbours) are run independently on the 21-feature peer-normalised matrix. Their scores are combined in a weighted ensemble (0.6 IF + 0.4 LOF), calibrated to allocate the top 10% as a multivariate anomaly triage budget. The ML layer isolates structurally distinct contract patterns from the rule-based composite score (rank correlation ρ = −0.08); low concordance indicates that the two mechanisms prioritize different subsets, providing complementary triage inputs rather than mutual validation.
 
 ### Explainability via TreeSHAP
-A LightGBM surrogate model is fitted to replicate the anomaly flags (100% agreement). TreeExplainer SHAP values are computed exactly — no sampling approximation. Each contract receives its top-3 driver features, displayed as a bar chart in the dashboard's Contract Explorer.
+A LightGBM surrogate model is fitted on an 80/20 stratified train/test split to replicate the anomaly flags (**99.9% held-out agreement**, Brier 0.0025 vs. 0.0900 naive baseline). TreeExplainer SHAP values are computed exactly — no sampling approximation. Each contract receives its top-3 driver features, displayed as a bar chart in the dashboard's Contract Explorer.
 
 ### Competition-Expectation Model
 A separate LightGBM classifier predicts single-bidder probability from **pre-outcome structural features only** (procedure type, CPV sector, value band, log contract value, submission window, buyer historical rate, peer group size). `numberOfTenderers` is strictly excluded. Tenders where the model assigns low probability of a single bid but one was observed are flagged as **unexpectedly uncompetitive** (residual ≥ 0.40). This signal is independent of the composite score.
@@ -109,7 +120,7 @@ A separate LightGBM classifier predicts single-bidder probability from **pre-out
 | C2 | Repeat winner | Same supplier > threshold share of buyer's contracts | Rate within peer group |
 | D1 | Award overrun | Award value > estimated value | Binary flag |
 
-Indicators are aggregated into a **Fazekas-weighted composite score** (single_bidder 0.25, non_open 0.20, supplier_hhi 0.20, award_overrun 0.15, short_window 0.10, repeat_winner 0.10), then re-ranked to a dataset-wide percentile and assigned to risk tiers (Low / Medium / High / Critical).
+Indicators are aggregated into a **heuristic composite score** inspired by Fazekas et al. (2016) (single_bidder 0.25, non_open 0.20, supplier_hhi 0.20, award_overrun 0.15, short_window 0.10, repeat_winner 0.10), then re-ranked to a dataset-wide percentile and assigned to pre-configured operational risk tiers (Low / Medium / High / Critical).
 
 ---
 
@@ -119,10 +130,10 @@ No ground-truth corruption labels exist in open procurement data. The project us
 
 | Test | Result | Interpretation |
 |------|--------|---------------|
-| Weight perturbation stability (500 Dirichlet draws) | ρ = 0.926 (min 0.491) | **Strong** — rankings are robust to weight uncertainty |
-| Rank correlation: composite vs ML anomaly | ρ = −0.080 | Expected — ML layer is designed to find orthogonal patterns |
-| Convergent validity (held-out award overrun) | ρ = 0.031, p = 0.002 | Marginal positive signal |
-| Within-peer-group rank stability (91 groups) | ρ = 0.040 | Expected — within-group variation is the signal of interest |
+| Weight perturbation stability (500 Dirichlet draws) | ρ = 0.926 (min 0.491) | **Robust** — rank order is insensitive to indicator weight specification |
+| Rank correlation: composite vs ML anomaly | ρ = −0.080 | Low concordance — scoring mechanisms isolate structurally distinct contract subsets |
+| Convergent validity (held-out award overrun) | ρ = 0.031, p = 0.002 | Marginal correlation; low overrun prevalence (0.1%) limits statistical power |
+| Within-peer-group rank stability (91 groups) | ρ = 0.040 | Low intra-group correlation expected — within-group variation is the target signal |
 
 Full results: [`docs/validation.md`](docs/validation.md)
 

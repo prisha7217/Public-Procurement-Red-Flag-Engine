@@ -17,7 +17,7 @@ Individual red flags frequently trigger on innocuous administrative realities (e
 ## Technical Details
 
 ### 1. Weighted Linear Aggregation
-Following the empirical procurement literature (Fazekas et al., 2016), each peer-normalized indicator $s_j \in [0, 1]$ is assigned an econometric importance weight $w_j$:
+Following the conceptual framework of the empirical procurement literature (Fazekas et al., 2016), each peer-normalized indicator $s_j \in [0, 1]$ is assigned an importance weight $w_j$. (Note: whereas Fazekas et al. estimate weights via econometric regressions against external price-savings or single-bidding outcomes, these static weights represent expert heuristic triage allocations, whose structural stability is verified via 500 Dirichlet weight perturbation draws):
 
 | Indicator | Weight ($w_j$) | Justification |
 |-----------|----------------|---------------|
@@ -45,6 +45,7 @@ To avoid arbitrary absolute score cutoffs, the engine converts $C_{\text{raw}}$ 
 ## Innocent Explanations / Caveats
 - **Compounding Weighting Bias**: Equal or subjective weighting schemes risk over-penalizing administrative technicalities. Weights must be grounded in empirical literature or calibrated against external audit findings.
 - **Not a Verdict of Guilt**: A "Critical" contract is an extreme outlier in multiple peer-normalized dimensions simultaneously; it warrants human investigative triage, not automated sanction.
+- **Circularity Caveat with Competition Model**: Single-bidding (`score_single_bidder`, weight 0.25) serves as a core input indicator in the composite score, while simultaneously serving as the prediction target $y \in \{0, 1\}$ for the competition-expectation model ([[concepts/competition-expectation-model]]). These two scoring mechanisms are kept strictly separate: the competition model uses only pre-outcome structural features to predict expected competition, flagging large positive residuals as unexpectedly uncompetitive contracts rather than acting as a redundant duplicate of the composite score.
 
 ## Sources
 - [[sources/fazekas-corruption-risk-indicators]]

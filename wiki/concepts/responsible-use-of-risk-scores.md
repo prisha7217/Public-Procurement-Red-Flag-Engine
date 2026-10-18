@@ -23,6 +23,8 @@ The engine embeds responsible use directly into system design and presentation a
 2. **Transparent Explainability:** Local feature attributions via TreeExplainer SHAP values break down every model score into understandable directional pushes (+/-) rather than presenting opaque numbers.
 3. **Peer Group Context:** Rather than calculating global raw indicator scores, all indicators are calibrated strictly within peer groups (CPV sector, value band, procedure, year) to avoid penalizing specialized industries or small rural buyers.
 4. **Sample Size Disclosures:** Every statistical calculation explicitly displays underlying tender and peer group counts ($N$).
+5. **Operational Triage Quotas vs. Empirical Findings:** Risk tier cutoffs (e.g. Critical = top 10%, High = 75th–90th percentile) and anomaly detection budgets (e.g. top 10% contamination rate) are explicitly documented as **pre-configured operational triage allocations** calibrated to available auditor bandwidth. The system explicitly avoids tautological claims presenting these hyperparameter thresholds as empirical discoveries of fraud prevalence.
+6. **Data Privacy & Sole Proprietor (FOP/IPN) Redaction:** In jurisdictions like Ukraine, sole proprietors (*Фізична особа-підприємець* / FOP) are identified by 10-digit Individual Taxpayer Numbers (IPN / ІПН), which directly encode the natural person's date of birth and biological sex. To uphold GDPR and Ukrainian data privacy laws when publishing triage lists, the system sanitizes all 10-digit IPNs via regex masking (`303****512`), while leaving corporate 8-digit EDRPOU entity codes intact.
 
 ## Innocent Explanations / Caveats
 Every single red-flag indicator possesses legitimate administrative, economic, or logistical justifications:

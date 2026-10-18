@@ -114,25 +114,43 @@ def compute_award_overrun(tenders: pd.DataFrame,
     return merged["ind_award_overrun"].fillna(False).astype(bool).values
 
 
+MIN_BUYER_TENDERS_FOR_CONCENTRATION: int = 5
+
+
 def compute_supplier_hhi(tenders: pd.DataFrame,
-                         awards: pd.DataFrame) -> pd.Series:
+                          awards: pd.DataFrame,
+                          min_buyer_tenders: int = MIN_BUYER_TENDERS_FOR_CONCENTRATION) -> pd.Series:
     """
     Herfindahl-Hirschman Index of supplier concentration per (buyer_id × year).
 
     HHI = Σ s_i² where s_i is supplier i's share of awarded contract count.
     Range: 0 (perfect competition) to 10,000 (monopoly).
 
+    Small Sample Guardrail:
+    HHI is mathematically degenerate (HHI = 10,000) for buyers with only 1 award.
+    To prevent false monopoly classification of small entities, HHI is only computed
+    for buyers with at least `min_buyer_tenders` contracts (default: 5).
+    Buyers with fewer awards receive NaN.
+
     Each tender gets the HHI of its (buyer_id × year) group.
-    Tenders with no awards or unknown buyer get NaN.
+    Tenders with no awards, unknown buyer, or insufficient history get NaN.
     """
     # Join buyer and year onto awards via tenders
     buyer_year = tenders[["ocid", "buyer_id", "year"]].copy()
     awards_with_buyer = awards.merge(buyer_year, on="ocid", how="left")
     awards_with_buyer = awards_with_buyer.dropna(subset=["buyer_id", "supplier_ids"])
 
+    # Enforce minimum sample size filter
+    buyer_counts = awards_with_buyer.groupby("buyer_id")["ocid"].nunique()
+    valid_buyers = buyer_counts[buyer_counts >= min_buyer_tenders].index
+    awards_valid = awards_with_buyer[awards_with_buyer["buyer_id"].isin(valid_buyers)]
+
+    if awards_valid.empty:
+        return pd.Series([np.nan] * len(tenders), index=tenders.index).values
+
     # Count contracts per (buyer × year × supplier)
     award_counts = (
-        awards_with_buyer
+        awards_valid
         .groupby(["buyer_id", "year", "supplier_ids"])
         .size()
         .reset_index(name="n_contracts")
@@ -147,7 +165,7 @@ def compute_supplier_hhi(tenders: pd.DataFrame,
         hhi_rows.append({"buyer_id": buyer, "year": year, "ind_supplier_hhi": hhi})
 
     if not hhi_rows:
-        return pd.Series([np.nan] * len(tenders), index=tenders.index)
+        return pd.Series([np.nan] * len(tenders), index=tenders.index).values
 
     hhi_df = pd.DataFrame(hhi_rows)
     merged = tenders[["ocid", "buyer_id", "year"]].merge(hhi_df, on=["buyer_id", "year"], how="left")
@@ -155,23 +173,38 @@ def compute_supplier_hhi(tenders: pd.DataFrame,
 
 
 def compute_repeat_winner(tenders: pd.DataFrame,
-                          awards: pd.DataFrame) -> pd.Series:
+                          awards: pd.DataFrame,
+                          min_buyer_tenders: int = MIN_BUYER_TENDERS_FOR_CONCENTRATION) -> pd.Series:
     """
     True if the winning supplier for this tender has won at least one other
     contract from the SAME buyer in the SAME year (i.e. a repeat winner).
 
+    Small Sample Guardrail:
+    Repeat-winner status is only evaluated for buyers with at least `min_buyer_tenders`
+    contracts (default: 5). Authorities below this threshold lack sufficient history
+    to distinguish systemic favoritism from small-sample coincidence and default to False.
+
     Step:
       1. Join buyer/year from tenders onto awards.
-      2. Count wins per (buyer × year × supplier).
-      3. A supplier with count > 1 is a repeat winner.
-      4. Map back to each tender via its ocid's award.
+      2. Filter to buyers with >= min_buyer_tenders.
+      3. Count wins per (buyer × year × supplier).
+      4. A supplier with count > 1 is a repeat winner.
+      5. Map back to each tender via its ocid's award.
     """
     buyer_year = tenders[["ocid", "buyer_id", "year"]].copy()
     awards_with_buyer = awards.merge(buyer_year, on="ocid", how="left")
     awards_with_buyer = awards_with_buyer.dropna(subset=["buyer_id", "supplier_ids"])
 
+    # Enforce minimum sample size filter
+    buyer_counts = awards_with_buyer.groupby("buyer_id")["ocid"].nunique()
+    valid_buyers = buyer_counts[buyer_counts >= min_buyer_tenders].index
+    awards_valid = awards_with_buyer[awards_with_buyer["buyer_id"].isin(valid_buyers)]
+
+    if awards_valid.empty:
+        return pd.Series(False, index=tenders.index).values
+
     win_counts = (
-        awards_with_buyer
+        awards_valid
         .groupby(["buyer_id", "year", "supplier_ids"])
         .size()
         .reset_index(name="win_count")

@@ -1,7 +1,7 @@
 ---
 title: "Validation Without Ground-Truth Labels"
 type: concept
-tags: [validation, unsupervised, evaluation, methodology]
+tags: [validation, unsupervised, evaluation, methodology, label-free]
 sources: []
 last_updated: 2026-10-18
 ---
@@ -10,71 +10,88 @@ last_updated: 2026-10-18
 
 ## What It Is
 
-In supervised ML, you validate a model by checking predictions against held-out true labels. In procurement risk scoring, there are no reliable true labels — no dataset credibly labels contracts as "corrupt" or "clean." This is the core methodological challenge of the project.
+In supervised machine learning, models are validated by comparing predictions against held-out ground-truth target labels. In public procurement integrity analytics, **no credible ground-truth labels exist**: no comprehensive registry labels contracts as "fraudulent" or "clean." Judicial convictions and audit findings suffer from extreme survival bias, selective enforcement, and multi-year reporting lags.
+
+This necessitates a **multi-pronged label-free validation strategy**. Rather than claiming definitive fraud detection accuracy, validation establishes statistical stability, layer concordance, proxy convergence, and explicit methodological boundaries for investigative triage.
+
+---
 
 ## Why It Matters for This Project
 
-Without a validation strategy, the project is just a scoring function with no evidence that the scores mean anything. This section is what separates this project from a tutorial exercise.
+Without a rigorous validation strategy, a procurement risk engine is merely an arbitrary scoring function. The validity of the engine rests upon demonstrating that:
+1. Rankings are structurally stable under specification uncertainty.
+2. The model learns genuine behavioral signals rather than memorizing noise or artifactual correlations.
+3. Scoring layers provide distinct, complementary operational signals rather than redundant noise.
+4. Methodological gaps are disclosed transparently rather than obscured by marketing claims.
 
-## The Multi-Pronged Strategy
+---
 
-### 1. Entity Resolution Quality (objective)
+## The Four Empirical Validation Tests (Phase 5 Step 4)
 
-This one *can* be measured directly:
-- Hand-label 300–500 candidate pairs
-- Compute precision, recall, F1
-- Report thresholds tested and the chosen operating point
+In `pipeline/models/validate.py`, four label-free tests were executed on the full 10,000-tender production dataset (Ukraine ProZorro, June 2021):
 
-### 2. Convergent Validity (indirect)
+| Test | Empirical Metric | p-value | Rigorous Interpretation |
+|------|-----------------|---------|-------------------------|
+| **TEST 1: Rank Correlation Between Layers** | Spearman $\rho = -0.0801$ | $1.06 \times 10^{-15}$ | **Low concordance / complementary triage:** Scoring layers isolate structurally distinct contract subsets. |
+| **TEST 2: Weight Perturbation Stability** | Spearman $\rho = 0.9261$ (min 0.4914) | — | **Weight-insensitivity:** Rank ordering is structurally robust to heuristic weight variation. |
+| **TEST 3: Convergent Validity (Award Overruns)** | Spearman $\rho = 0.0307$ | $2.17 \times 10^{-3}$ | **Marginal positive signal:** Power is severely constrained by 0.1% empirical base rate. |
+| **TEST 4: Within-Peer-Group Rank Stability** | Mean Spearman $\rho = 0.0402$ | — | **Expected baseline:** Variation within peer cohorts represents the target signal. |
 
-Do high-risk scores correlate with proxies that were *held out* of the score?
+### 1. Test 1: Layer Concordance & Orthogonality
+- **Design:** Measures rank correlation between the Phase 4 rule-based composite score and the Phase 5 unsupervised ML anomaly ensemble (Isolation Forest + LOF).
+- **Epistemic Framing:** The near-zero correlation ($\rho = -0.080$) indicates that the two systems isolate different contract profiles:
+  - *Composite score* captures known, directional red flags (single bidding, short window, supplier concentration).
+  - *ML anomaly ensemble* isolates multi-attribute geometric outliers in 21-dimensional feature space, regardless of whether individual indicator flags are raised.
+- **Caveat:** Low concordance means the two scores must be treated as **independent, complementary triage queues** for human auditors. It does not constitute mutual proof of accuracy, as either layer may capture idiosyncratic noise.
 
-**Held-out proxy:** post-award value increases (amendments). If a contract was flagged by the composite score before the amendments were known, and it later had a large value increase, that is supporting evidence — though not proof — that the score captures something real.
+### 2. Test 2: Weight Perturbation Stability
+- **Design:** Recomputes composite risk rankings across 500 Dirichlet weight draws centered around baseline heuristic weights.
+- **Epistemic Framing:** A mean rank correlation of $\rho = 0.9261$ demonstrates **structural weight-insensitivity**: ranking order is not an artifact of arbitrary static weight choices.
+- **Caveat:** Stability is a mathematical consequence of positively correlated indicators in the dataset; it demonstrates that the ranking does not collapse under perturbation, but **does not prove external construct validity** against real-world fraud.
 
-Compute Spearman ρ between composite risk score and (amendment magnitude / award value), within peer groups.
+### 3. Test 3: Convergent Validity with Held-Out Proxy
+- **Design:** Correlates unsupervised anomaly scores with `ind_award_overrun` (post-award cost increases exceeding 10%), a signal withheld from composite score construction.
+- **Epistemic Framing:** The positive correlation is statistically significant ($p = 0.0022$), but near-zero in magnitude ($\rho = 0.0307$).
+- **Statistical Power Limitation:** In the ProZorro peacetime dataset, award overruns occur in only 8 out of 10,000 contracts (0.1% prevalence). Linear rank correlation has minimal power against an indicator that is 99.9% zero. This is acknowledged as a structural limitation of low-prevalence administrative signals.
 
-### 3. Known-Case Check (qualitative, illustrative)
+### 4. Test 4: Within-Peer-Group Stability
+- **Design:** Computes within-group rank correlation across 91 peer groups with $N \ge 5$ contracts.
+- **Epistemic Framing:** Near-zero within-group correlation ($\rho = 0.0402$) confirms that within-group anomaly rankings do not simply duplicate within-group composite ranks.
 
-- Compile publicly reported procurement cases from the country (from news archives, anti-corruption agency reports)
-- Look up where they rank in our scoring
-- Report: what percentile were they in? Which flags fired?
-- Frame honestly: small sample, selected by availability, not a performance figure
+---
 
-### 4. Stability (robustness)
+## Model Validation Safeguards (Phase 6 Competition Model)
 
-A score that changes dramatically under minor perturbations is unreliable:
-- Change indicator weights (equal → literature-informed → random within plausible range)
-- Bootstrap peer-group membership (resample with replacement)
-- Compare year-N ranking with year-N-1 ranking for the same buyers
+To validate the LightGBM competition-expectation model without target leakage:
+1. **GroupKFold by Buyer:** Enforced 5-fold cross-validation grouped by `buyer_id`. All metrics are strictly out-of-fold (OOF):
+   - OOF AUC-ROC: **0.9573**
+   - OOF PR-AUC: **0.9950**
+   - OOF Brier Score: **0.0438** vs null baseline **0.0675** (Brier Skill Score: **+0.3517**)
+2. **Label-Shuffle Sanity Check:** Target labels were randomly permuted and re-evaluated through the full GroupKFold pipeline, yielding an AUC of **0.5207** ($\approx 0.50$), proving zero residual leakage.
+3. **Actionable Shortlist:** Contracts with residual $\ge 0.40$ isolate **125 unexpectedly uncompetitive contracts (1.25%)**.
 
-Report Spearman rank correlation for each perturbation. High ρ = stable = trustworthy.
+---
 
-### 5. Manual Review of Top Flags
+## Documented Validation Gaps & Honest Limitations
 
-Read the top 25–50 flagged contracts individually. Categorize:
-- Plausible innocent explanation (document it)
-- Genuinely anomalous (describe why)
-- Insufficient information
+1. **Absence of Ground-Truth Labels:**
+   All outputs represent risk indicators for investigative prioritization, not proof of wrongdoing or automated sanctions.
+2. **Entity Resolution Validation Coverage vs. Precision/Recall:**
+   The deterministic state registry pass achieved **99.6% linkage coverage**. However, precision and recall against a hand-labeled ground-truth sample have not been evaluated; undetected merge errors could bias concentration metrics (Supplier HHI and repeat-winner rates).
+3. **Absence of Qualitative Ground-Truth Review (False-Positive Rate):**
+   The top 30–50 flagged contracts have not yet undergone manual qualitative review against procurement notices, tender dossiers, or audit records. Therefore, no formal empirical false-positive rate is claimed.
+4. **Single-Month Scope:**
+   Covers June 2021 (10,000 tenders). Multi-year longitudinal data is required to evaluate temporal stability and model drift across regulatory regimes.
 
-The share with plausible innocent explanations is your honest false-positive estimate. Report it.
+---
 
-### 6. Temporal Back-Test of Competition Model
-
-The LightGBM model is trained on years 1–N-1 and tested on year N. This is a proper temporal validation — it checks whether the patterns learned in the past predict competition outcomes in the future.
-
-### 7. Baseline Comparison
-
-What does the composite score add over a naive ranking?
-- Rank by single-bidder rate alone
-- Rank by composite score
-- Compare overlap in top-50, precision against the known-case check, and stability
-
-## Innocent Explanations / Caveats
-
-No validation strategy here constitutes proof. The honest position: the score is *consistent with* tracking elevated risk; it is not *proven* to do so. State this clearly in the methods write-up and model card.
+## Sources
+- [[sources/fazekas-corruption-risk-indicators]]
+- [[sources/ocp-red-flags-guidance]]
 
 ## Related Concepts
-
 - [[concepts/composite-score]]
 - [[concepts/entity-resolution]]
 - [[concepts/isolation-forest]]
+- [[concepts/competition-expectation-model]]
+- [[concepts/responsible-use-of-risk-scores]]

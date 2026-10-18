@@ -32,8 +32,17 @@ $$\text{HHI} = \sum_{i=1}^K (s_i)^2 \times 10{,}000$$
   - $\text{HHI} > 2{,}500$: Highly concentrated.
   - $\text{HHI} = 10{,}000$: Exclusive sole-source supplier.
 
+### Small-Sample Guardrail ($N \ge 5$)
+In empirical procurement data, thousands of small procuring authorities award only 1–4 contracts within a monthly sampling window. For an entity awarding exactly 1 contract, the single supplier inevitably holds $s_1 = 1.0$, resulting in $\text{HHI} = 1.0^2 \times 10{,}000 = 10{,}000$. Without a sample size filter, thousands of benign municipal entities (e.g. rural schools buying milk) are falsely classified as exhibiting maximum monopolistic vendor capture.
+
+To prevent this degeneracy:
+1. `compute_supplier_hhi` enforces `MIN_BUYER_TENDERS_FOR_CONCENTRATION = 5`.
+2. Authorities with $N < 5$ tenders in the observation window receive $\text{NaN}$ rather than $10{,}000$.
+3. In downstream percentile normalization and composite scoring, missing concentration values are dynamically re-weighted rather than penalizing small entities.
+4. Production scaling strategy: Ingest multi-month or annual data windows (via DuckDB) to ensure contracting authority sample sizes reach $N \ge 20$.
+
 ## Innocent Explanations / Caveats
-- **Small Sample / Few Awards Artifact**: In small datasets or for small municipal buyers that only execute 1 or 2 purchases annually, the HHI mathematically spikes to $10{,}000$ ($1.0^2 \times 10{,}000$). This is an artifact of sample truncation, not institutional corruption.
+- **Small Sample / Few Awards Artifact**: In small datasets or for small municipal buyers that only execute 1 or 2 purchases annually, the HHI mathematically spikes to $10{,}000$ ($1.0^2 \times 10{,}000$). Enforcing the $N \ge 5$ threshold explicitly resolves this artifact.
 - **Specialized / Regional Monopolies**: Procurement of district heating, water utility maintenance, or specialized proprietary medical equipment leaves buyers with only one legally available provider.
 - **Entity Resolution Sensitivity**: HHI accuracy is strictly dependent on high-quality entity resolution ([[concepts/entity-resolution]]). If one supplier operates under 4 spelling variations and ER fails, the apparent HHI will be artificially deflated.
 

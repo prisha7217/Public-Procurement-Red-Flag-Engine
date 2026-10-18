@@ -70,7 +70,7 @@ log = logging.getLogger("anomaly")
 DEFAULT_CONTAMINATION = 0.05   # fraction of training data assumed to be anomalies
 DEFAULT_IF_ESTIMATORS = 200    # n_estimators for Isolation Forest
 DEFAULT_LOF_NEIGHBORS = 20     # n_neighbors for LOF
-DEFAULT_ANOMALY_PCT   = 0.10   # top fraction to flag as anomalous in output
+DEFAULT_ANOMALY_PCT   = 0.10   # operational triage budget: top fraction flagged for investigation
 IF_WEIGHT  = 0.6
 LOF_WEIGHT = 0.4
 

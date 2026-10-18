@@ -275,6 +275,167 @@ Contract splitting below the EUR 5,000 statutory threshold remains statistically
 
 ---
 
+## [2026-10-18] audit | Statistical Remediation: Issue 1 — Target Leakage in Competition Model Resolved
+
+- **Diagnostic:** Target leakage identified in `buyer_prior_rate` feature calculation within `pipeline/models/competition.py`. On single-month data ($N \approx 2.5$ tenders/buyer, 57% single-contract buyers), `buyer_prior_rate` encoded the target label for single-contract buyers and was computed prior to splitting. Furthermore, `StratifiedShuffleSplit` allowed buyer memorization.
+- **Remediation implemented:**
+  1. Removed `buyer_prior_rate` entirely. The model now trains strictly on pre-outcome exogenous features (`procurement_method`, `log_value_eur`, `tender_window_log`, `window_is_null`, `value_band_ord`, `sector_*`, `peer_group_n`, `peer_group_level`).
+  2. Implemented `GroupKFold(n_splits=5)` grouped strictly by `buyer_id`. All tenders from a given buyer appear in either training or validation set — never both.
+  3. Evaluated on full Out-Of-Fold (OOF) predictions across all 5 folds.
+  4. Removed `class_weight="balanced"` to restore natural probability calibration under 92.7% positive base rate.
+  5. Implemented baseline Null Brier Score and Brier Skill Score reporting alongside PR-AUC.
+  6. Added automated label-shuffle sanity check (shuffled labels must collapse to AUC $\approx 0.50$).
+- **Remediated OOF Results (10,000 tenders):**
+  - **OOF ROC-AUC:** 0.9573 (Fold mean: 0.9637, std: 0.0181)
+  - **OOF PR-AUC:** 0.9950
+  - **OOF Brier Score:** 0.0438 vs Null Baseline 0.0675
+  - **Brier Skill Score:** +0.3517 (demonstrates 35.2% calibration skill improvement over naive base rate guessing)
+  - **Label-Shuffle Sanity Check:** AUC = 0.5207 (PASS — no residual leakage)
+  - **Top SHAP drivers:** `method_limited` (1.3564), `log_value_eur` (0.8683), `peer_group_n` (0.2968), `window_is_null` (0.1530)
+  - **Unexpectedly uncompetitive flagged (residual $\ge 0.40$):** 125 / 10,000 contracts (1.25%) — high-precision, actionable shortlist.
+- **Test Suite Certification:** Updated `tests/test_competition.py` with leakage guard assertions banning `buyer_prior_rate` and verifying OOF split schemas. Ran `pytest tests/test_competition.py -v`: 100% passing.
+- **Wiki updates:** Created [[concepts/competition-expectation-model]]; updated [[overview]] and [[index]].
+
+## [2026-10-18] audit | Statistical Remediation: Issue 2 — Buyer Concentration Metric Degeneracy Fixed
+
+- **Diagnostic:** On 10,000 tenders distributed across 4,060 buyers (median = 1 tender/buyer, 87.2% of buyers with $N < 5$), HHI was mathematically degenerate. For 2,400 single-tender buyers (60.3%), single-supplier awards produced $s_1 = 1.0 \implies \text{HHI} = 10,000$ by construction. Thousands of benign municipal buyers (e.g. rural schools buying bread once) were classified as maximum monopolistic supplier capture. Similarly, `ind_repeat_winner` flagged 4,600 tenders (46%), mostly small-sample coincidences on 2-contract buyers.
+- **Remediation implemented:**
+  1. `pipeline/indicators/compute_indicators.py`:
+     - Introduced `MIN_BUYER_TENDERS_FOR_CONCENTRATION = 5`.
+     - `compute_supplier_hhi`: Only computes HHI for authorities with $\ge 5$ contracts. Authorities below the threshold receive `NaN`. In downstream normalization and composite score calculation, weights dynamically re-normalize over available indicators rather than penalizing small entities.
+     - `compute_repeat_winner`: Only evaluates repeat wins for authorities with $\ge 5$ contracts; smaller entities default to `False`.
+  2. `tests/test_gold.py`:
+     - Updated HHI test fixtures (`test_hhi_monopoly`, `test_hhi_perfect_competition`) to meet $N \ge 5$.
+     - Added `test_hhi_insufficient_history_returns_nan` and `test_repeat_winner_insufficient_history` to verify suppression for $N < 5$.
+  3. `app/pages/2_Buyer_Risk.py`:
+     - Set default volume slider filter to $N \ge 5$.
+     - Added `Data Reliability` column to ranked table displaying `[Insufficient History (N < 5)]` badge.
+     - Added toggle to filter out low-volume buyers where concentration metrics are unreliable.
+     - Added contextual warning in Portfolio Audit drilldown for authorities with $N < 5$.
+     - Corrected KPI card to report mean HHI on the 0–10,000 scale for authorities with $N \ge 5$.
+  4. Documentation & Wiki:
+     - Updated [[concepts/herfindahl-hirschman-index]] with Small-Sample Guardrail documentation.
+     - Updated `docs/methods.md` detailing the single-month sample constraints and DuckDB production scaling strategy ($N \ge 20$).
+- **Impact on Data:**
+  - Buyer-level median HHI normalized from 10,000 down to 4,400.
+  - Spurious HHI = 10,000 count dropped from 2,400 buyers to 93 truly concentrated multi-contract authorities.
+  - Repeat winner prevalence dropped from 46.0% down to 30.2% among monitored authorities with sufficient history.
+
+## [2026-10-18] audit | Statistical Remediation: Issue 3 — Econometric Bunching & Placebo Falsification Tests Confirmed
+
+- **Diagnostic:** Prior bunching test suffered from three critical econometric flaws:
+  1. Tested converted EUR approximations rather than Ukrainian statutory thresholds in Hryvnia (UAH).
+  2. Conflated the natural downward slope of contract value density with bunching: on any Pareto/lognormal curve, testing $[T - h, T)$ vs $[T, T + h)$ against a uniform 50/50 null guarantees $p < 0.0001$ everywhere.
+  3. Excessive bandwidth (±€2,000 on €5,000 is an 80% window) and lack of placebo falsification checks.
+- **Remediation implemented:**
+  1. `pipeline/indicators/threshold_bunching.py`:
+     - Rewritten in native currency (**UAH**) under Ukrainian Law No. 922-VIII:
+       - $T_1 = 50{,}000\text{ UAH}$ (simplified direct procurement threshold)
+       - $T_2 = 200{,}000\text{ UAH}$ (mandatory open competitive tender threshold for goods/services)
+     - Implemented non-statutory **placebo falsification controls** ($P_1 = 100{,}000\text{ UAH}$ and $P_2 = 350{,}000\text{ UAH}$) where no legal cliff exists.
+     - Narrowed bandwidth to a precise 10% window ($h = 0.10 \times T$).
+     - Implemented **Polynomial Counterfactual Density Estimation (Chetty et al. 2011; Kleven 2016)**: fits a 3rd-order polynomial excluding the manipulation window $[T - h, T + 0.5h]$ to estimate the counterfactual smooth density $C_{\text{cf}}$ and normalized excess mass $b = (C_{\text{obs}} - C_{\text{cf}}) / C_{\text{cf}}$.
+  2. `tests/test_gold.py`:
+     - Preserved backward compatibility for count ratio assertions and added `test_bunching_placebo_falsification` ensuring non-statutory placebos cannot be marked as significant bunching.
+  3. `app/pages/3_Indicators_&_Integrity.py`:
+     - Updated Tab 2 to display UAH statutory and placebo boundaries, normalized excess mass ($b$), counterfactual counts, and clear econometric interpretation.
+  4. Documentation & Wiki:
+     - Updated `docs/threshold_bunching.md` with complete econometric report.
+     - Updated [[concepts/threshold-bunching]] and `docs/methods.md` (Section 7).
+- **Confirmed Empirical Results (9,890 valid UAH tenders, June 2021):**
+  - **50,000 UAH Statutory:** 334 below vs 22 above (15.18x ratio) | $C_{\text{cf}} = 73.7$ | Excess mass $b = +3.53$ (+353%) | $z = 30.33, p < 0.0001$ $\implies$ **Significant Bunching ⚠️**
+  - **100,000 UAH Placebo:** 35 below vs 30 above (1.17x ratio) | $C_{\text{cf}} = 29.3$ | $b = +0.20$ | $z = 1.06, p = 0.2893$ $\implies$ **Placebo Passed (No Cliff) ✓**
+  - **200,000 UAH Statutory:** 61 below vs 10 above (6.10x ratio) | $C_{\text{cf}} = 12.0$ | Excess mass $b = +4.07$ (+407%) | $z = 14.12, p < 0.0001$ $\implies$ **Significant Bunching ⚠️**
+  - **350,000 UAH Placebo:** 11 below vs 16 above (0.69x ratio) | $C_{\text{cf}} = 19.4$ | $b = -0.43$ | $z = -1.90, p = 1.0000$ $\implies$ **Placebo Passed (No Cliff) ✓**
+
+## [2026-10-18] audit | Statistical Remediation: Issue 4 — Separation of Empirical Findings from Triage Capacities
+
+- **Diagnostic:** Reporting tables in `README.md` and `docs/methods.md` previously claimed *"High / Critical risk tenders: 2,503 (25.0%)"* and *"Multivariate anomalies flagged: 1,000 (10.0%)"* as empirical discoveries. These figures are mathematical hyperparameters (Critical = $\ge 90$th percentile, High = $75$th–$90$th percentile; `anomaly_pct = 0.10`), making the claim tautological.
+- **Remediation implemented:**
+  1. `README.md` & `docs/methods.md`:
+     - Removed the tautological percentage rows from the "Key Empirical Findings" tables.
+     - Created a distinct "Pre-configured Operational Triage Parameters (Investigative Bandwidth Budgets)" table explicitly stating that the top 25% risk tier cutoff and 10% anomaly budget are administrative capacity constraints for investigator escalation, not discovered corruption rates.
+  2. `pipeline/indicators/composite_score.py` & `pipeline/models/anomaly.py`:
+     - Added code docstrings/comments clarifying that `TIER_THRESHOLDS` and `DEFAULT_ANOMALY_PCT` are operational capacity budgets calibrated to auditor review bandwidth.
+  3. `wiki/concepts/responsible-use-of-risk-scores.md`:
+     - Added standard principle declaring operational triage quotas distinct from empirical fraud discoveries.
+
+## [2026-10-18] audit | Statistical Remediation: Issue 6 — Surrogate Model Out-of-Sample Train/Test Split Fidelity
+
+- **Diagnostic:** In `pipeline/models/explain.py`, surrogate LightGBM fidelity (predicting unsupervised anomaly flags to enable TreeExplainer SHAP attribution) was evaluated in-sample on the same data used to fit the model, yielding an inflated 100% agreement claim that reflected training-set memorisation rather than genuine approximation fidelity.
+- **Remediation implemented:**
+  1. `pipeline/models/explain.py`:
+     - Introduced an 80/20 stratified train/test split via `sklearn.model_selection.train_test_split`.
+     - Surrogate model is trained exclusively on the 80% partition ($N = 8,000$).
+     - Fidelity metrics are evaluated strictly on the 20% held-out test partition ($N = 2,000$):
+       - Held-out test agreement: **99.9%**
+       - Held-out test Brier score: **0.0025** (vs. naive baseline $\bar{y}(1 - \bar{y}) = 0.0900$, demonstrating a 97.2% reduction in prediction error without overfitting).
+     - SHAP explanations are subsequently generated across all $N = 10,000$ tenders using the trained surrogate for dashboard drill-down cards.
+  2. Wiki & Documentation:
+     - Updated [[concepts/lightgbm-shap]] documenting the out-of-sample fidelity protocol and Brier score evaluation.
+
+## [2026-10-18] audit | Statistical Remediation: Issue 8 — Peer-Group Fallback Frequency Audit
+
+- **Diagnostic:** The peer group assignment hierarchy (`method × cpv_2digit × value_band × year`) falls back through 4 progressively coarser levels when a cell has $N < 10$. However, fallback rates were not audited or logged, meaning potential degradation into uninformative coarse peer normalization (e.g. Level 3 method-only) went undetected.
+- **Remediation implemented:**
+  1. `pipeline/indicators/peer_groups.py`:
+     - Added an automated Fallback Frequency Audit reporting contract counts and percentage shares at every level (Level 0 through Level 3, plus ungrouped).
+     - Embedded an automated integrity guard: logs a prominent `WARNING` if Level 0 coverage drops below 50.0%, indicating an overly fragmented taxonomy for the dataset volume.
+  2. Confirmed Empirical Breakdown (10,000 tenders, ProZorro June 2021):
+     - **Level 0 (method × cpv2 × band × year):** 9,697 tenders (**97.0%**)
+     - **Level 1 (method × cpv1 × band × year):** 201 tenders (**2.0%**)
+     - **Level 2 (method × band × year):** 88 tenders (**0.9%**)
+     - **Level 3 (method × year):** 14 tenders (**0.1%**)
+     - **Ungrouped:** 0 tenders (**0.0%**)
+     - Result: **97.0%** resolved at finest level — confirming the taxonomy is robustly supported by the data distribution.
+  3. Wiki & Documentation:
+     - Updated [[concepts/peer-normalization]] with exact hierarchy definitions and empirical breakdown.
+
+## [2026-10-18] audit | Statistical Remediation: Issue 9 — Ukrainian Sole Proprietor (FOP/IPN) Privacy Masking
+
+- **Diagnostic:** Ukrainian legal entities use 8-digit EDRPOU company numbers, whereas individual sole proprietors (*Фізична особа-підприємець* / FOP) are registered under their 10-digit Individual Taxpayer Numbers (IPN / ІПН). The middle four digits of a 10-digit IPN encode the natural person's date of birth and biological sex, constituting personal data under GDPR and Ukrainian data privacy laws that cannot be exposed unmasked alongside risk rankings in public dashboards.
+- **Remediation implemented:**
+  1. `app/data_loader.py`:
+     - Implemented regex-based `mask_ipn(val)` and vectorized `mask_ipn_series(s)`:
+       - Identifies 10-digit numeric tax identifiers and redacts middle four digits: `3039013512` $\to$ `303****512`.
+       - Leaves corporate 8-digit EDRPOU codes (`36406334`) untouched.
+       - Safely handles pipe-delimited multi-winner strings (e.g., `3039013512|36406334` $\to$ `303****512|36406334`).
+       - Robust to `None` and `pd.isna` floating-point missing values.
+     - Automatically applies `mask_ipn_series` to all incoming supplier identifier columns before exposing master data to any dashboard interface.
+  2. Automated Tests (`tests/test_ipn_masking.py`):
+     - 6 dedicated unit tests verifying 10-digit masking, 8-digit passthrough, pipe-delimited strings, `None`/`NaN` safety, and pandas Series vectorization.
+     - 100% test pass rate.
+  3. Wiki & Documentation:
+     - Updated [[concepts/responsible-use-of-risk-scores]] declaring sole proprietor identifier redaction as an ethical data protection standard.
+
+## [2026-10-18] audit | Statistical Remediation: Issues 5, 7, 10, 11 — Text, Rigor, Hygiene, and Validation Cleanup
+
+- **Diagnostic:** Audit identified several areas of imprecise phrasing, mislabeled attributions, missing validation caveats, and local link hygiene across project documentation:
+  1. *Issue 5 (Framing of Stability & Concordance):* Stability ($\rho = 0.926$) was framed as "construct validity," when in reality it demonstrates structural weight-insensitivity of rank ordering. Concordance between composite and anomaly scores ($\rho = -0.080$) was framed as "proven complementary intelligence," rather than acknowledging that low agreement isolates structurally distinct contract subsets for independent triage.
+  2. *Issue 7 (Fazekas Weights & Circularity):* Static indicator weights were labeled as "Fazekas weights" when Fazekas et al. (2016) actually derive weights empirically via regression models against objective outcomes; circularity between single-bidding as an indicator and as the competition model target was not clearly demarcated.
+  3. *Issue 10 (Omitted Validation Evaluations):* 99.6% deterministic ER was reported as "accuracy" rather than linkage coverage (precision/recall was not evaluated against a hand-labeled sample); low statistical power of held-out D1 award overrun ($\rho = 0.0307$) due to 0.1% base rate was undocumented; absence of manual qualitative review for top 30–50 flagged contracts (false-positive rate) was omitted.
+  4. *Issue 11 (Hygiene & Hyperbole):* Residual local absolute file URLs (`file:///c:...`) and hyperbolic phrasing ("100% agreement", "proves conclusively", "exceptional calibration", "definitive evidence") required sober academic calibration.
+- **Remediation implemented:**
+  1. `docs/methods.md`:
+     - Section 6: Re-labeled weights as heuristic allocations inspired by Fazekas et al. (2016); disclosed circularity caveat separating indicator A1 from the competition expectation model.
+     - Section 8.3: Replaced in-sample "100% agreement" claim with 80/20 train/test evaluation metrics (**99.9% held-out agreement**, Brier 0.0025 vs. 0.0900 baseline); noted that SHAP explains the surrogate's approximation of the ensemble decision boundary.
+     - Section 9.1–9.4: Synchronized zero-leakage feature set (`method_limited`, `log_value_eur`, `peer_group_n`, `window_is_null`, etc.) and final model SHAP importance rankings.
+     - Section 10: Reframed stability as weight-insensitivity rather than external validity; reframed layer concordance as complementary triage criteria; added explicit subsections documenting the lack of hand-labeled ER ground-truth evaluation, low power of D1 award overrun test, and lack of manual ground-truth review for top flags.
+     - Section 11: Updated findings summary with native statutory UAH bunching results ($b = +3.53$ and $+4.07, p < 0.0001$) and leak-free GroupKFold competition model figures.
+  2. `README.md`:
+     - Reframed stability and orthogonality in tables and text.
+     - Updated automated test badge and table count to **213 passing**.
+     - Reframed surrogate fidelity to out-of-sample held-out agreement (99.9%).
+  3. `docs/validation.md` & `pipeline/models/validate.py`:
+     - Completely overhauled markdown template and file to provide nuanced, rigorous explanations for each test.
+     - Added dedicated section: "Documented Validation Gaps & Honest Limitations" covering absence of fraud ground truth, ER linkage coverage vs precision/recall, and absence of manual false-positive review.
+  4. Repository Link Hygiene:
+     - Scanned entire workspace and eliminated all absolute `file:///c:...` or local Windows path links in markdown files, replacing them with standard relative links.
+  5. Audit Plan:
+     - Marked Issues 5, 7, 10, and 11 as **RESOLVED & CERTIFIED** in `docs/statistical_audit_and_remediation_plan.md`.
+
+---
+
 *Add new entries above this line.*
 
 

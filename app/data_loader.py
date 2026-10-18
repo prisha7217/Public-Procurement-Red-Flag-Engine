@@ -5,10 +5,43 @@ Cached loaders for all Gold-tier Parquet datasets.
 
 from __future__ import annotations
 from pathlib import Path
+import re
 import pandas as pd
 import streamlit as st
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "gold"
+
+
+# ── Privacy: Ukrainian FOP/IPN masking ────────────────────────────────────────
+
+_IPN_RE = re.compile(r'\b(\d{3})\d{4}(\d{3})\b')
+
+
+def mask_ipn(value: str | None) -> str | None:
+    """
+    Mask 10-digit Ukrainian Individual Taxpayer Numbers (IPN / ІПН).
+
+    Ukrainian sole proprietors (FOP / ФОП) are identified by 10-digit tax
+    numbers (e.g. 3039013512) rather than the 8-digit EDRPOU codes used by
+    legal entities.  The middle four digits of an IPN encode the holder's
+    date of birth and biological sex, making them personal data under GDPR
+    and Ukrainian privacy law.
+
+    This function replaces the middle four digits with '****':
+        3039013512  →  303****512
+
+    Pipe-delimited multi-supplier strings (e.g. "3039013512|36406334") are
+    handled element-by-element: EDRPOU (8-digit) and other identifiers are
+    left unchanged.
+    """
+    if value is None or pd.isna(value):
+        return value
+    return _IPN_RE.sub(r'\1****\2', str(value))
+
+
+def mask_ipn_series(s: pd.Series) -> pd.Series:
+    """Vectorised version of mask_ipn for a pandas Series."""
+    return s.apply(mask_ipn)
 
 
 @st.cache_data(show_spinner=False)
@@ -135,5 +168,13 @@ def get_master_data() -> pd.DataFrame:
             "unexpectedly_uncompetitive",
         ] if c in competition.columns]
         df = df.merge(competition[comp_cols], on="ocid", how="left")
+
+    # ── Privacy: mask 10-digit IPN numbers before any UI exposure ───────────────
+    # If awards-derived supplier_ids ever get merged into the master frame,
+    # redact the middle 4 digits of any 10-digit IPN so that FOP sole-proprietor
+    # personal data is not rendered in the dashboard.
+    for col in ["supplier_ids", "supplier_id", "award_supplier_ids"]:
+        if col in df.columns:
+            df[col] = mask_ipn_series(df[col])
 
     return df

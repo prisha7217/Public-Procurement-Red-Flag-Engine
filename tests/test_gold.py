@@ -318,7 +318,41 @@ class TestHelperFunctions:
         assert list(result) == [True, False, False, True, False]
 
     def test_hhi_monopoly(self):
-        """Single supplier should produce HHI = 10,000."""
+        """Single supplier with N >= 5 tenders should produce HHI = 10,000."""
+        from pipeline.indicators.compute_indicators import compute_supplier_hhi
+        tenders = pd.DataFrame({
+            "ocid": [f"t{i}" for i in range(5)],
+            "buyer_id": ["B1"] * 5,
+            "year": [2023] * 5,
+        })
+        awards = pd.DataFrame({
+            "ocid": [f"t{i}" for i in range(5)],
+            "supplier_ids": ["S1"] * 5,
+            "flag_award_exceeds_estimate": [False] * 5,
+        })
+        hhi = compute_supplier_hhi(tenders, awards)
+        for i in range(5):
+            assert math.isclose(hhi[i], 10_000, rel_tol=1e-6)
+
+    def test_hhi_perfect_competition(self):
+        """Two suppliers each winning 3 times out of 6 → HHI = 5,000."""
+        from pipeline.indicators.compute_indicators import compute_supplier_hhi
+        tenders = pd.DataFrame({
+            "ocid": [f"t{i}" for i in range(6)],
+            "buyer_id": ["B1"] * 6,
+            "year": [2023] * 6,
+        })
+        awards = pd.DataFrame({
+            "ocid": [f"t{i}" for i in range(6)],
+            "supplier_ids": ["S1", "S1", "S1", "S2", "S2", "S2"],
+            "flag_award_exceeds_estimate": [False] * 6,
+        })
+        hhi = compute_supplier_hhi(tenders, awards)
+        for i in range(6):
+            assert math.isclose(hhi[i], 5_000, rel_tol=1e-6)
+
+    def test_hhi_insufficient_history_returns_nan(self):
+        """Buyers with fewer than min_buyer_tenders should get NaN."""
         from pipeline.indicators.compute_indicators import compute_supplier_hhi
         tenders = pd.DataFrame({
             "ocid": ["t1", "t2"],
@@ -331,12 +365,12 @@ class TestHelperFunctions:
             "flag_award_exceeds_estimate": [False, False],
         })
         hhi = compute_supplier_hhi(tenders, awards)
-        assert math.isclose(hhi[0], 10_000, rel_tol=1e-6)
-        assert math.isclose(hhi[1], 10_000, rel_tol=1e-6)
+        assert np.isnan(hhi[0])
+        assert np.isnan(hhi[1])
 
-    def test_hhi_perfect_competition(self):
-        """Two suppliers each winning once → HHI = 5,000."""
-        from pipeline.indicators.compute_indicators import compute_supplier_hhi
+    def test_repeat_winner_insufficient_history(self):
+        """Repeat winner is suppressed for buyers with fewer than min_buyer_tenders contracts."""
+        from pipeline.indicators.compute_indicators import compute_repeat_winner
         tenders = pd.DataFrame({
             "ocid": ["t1", "t2"],
             "buyer_id": ["B1", "B1"],
@@ -344,11 +378,18 @@ class TestHelperFunctions:
         })
         awards = pd.DataFrame({
             "ocid": ["t1", "t2"],
-            "supplier_ids": ["S1", "S2"],
+            "supplier_ids": ["S1", "S1"],
             "flag_award_exceeds_estimate": [False, False],
         })
-        hhi = compute_supplier_hhi(tenders, awards)
-        assert math.isclose(hhi[0], 5_000, rel_tol=1e-6)
+        # Default threshold min_buyer_tenders=5 -> False
+        flags_default = compute_repeat_winner(tenders, awards)
+        assert not flags_default[0]
+        assert not flags_default[1]
+
+        # Explicit threshold min_buyer_tenders=2 -> True
+        flags_custom = compute_repeat_winner(tenders, awards, min_buyer_tenders=2)
+        assert flags_custom[0]
+        assert flags_custom[1]
 
     def test_bunching_ratio_above_one_below_threshold(self):
         """More contracts just below threshold should produce ratio > 1."""
@@ -372,3 +413,15 @@ class TestHelperFunctions:
         )
         result = bunching_test(values, threshold=5_000, bandwidth=2_000)
         assert not result["significant"]
+
+    def test_bunching_placebo_falsification(self):
+        """Placebo thresholds should never be marked as significant bunching."""
+        from pipeline.indicators.threshold_bunching import bunching_test
+        # Even with more below than above, a placebo threshold must be flagged as non-significant
+        values = pd.Series(
+            [95_000 + i * 100 for i in range(20)] +
+            [101_000 + i * 100 for i in range(5)]
+        )
+        result = bunching_test(values, threshold=100_000, bandwidth=10_000, is_placebo=True)
+        assert not result["significant"]
+        assert result["is_placebo"]

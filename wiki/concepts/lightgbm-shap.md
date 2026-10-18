@@ -27,12 +27,18 @@ Because exact TreeExplainer SHAP calculations require tree structure models, we 
 ### 1. LightGBM Surrogate Formulation
 - **Target:** $y_i = \mathbb{I}(S_{\text{ensemble}, i} \ge \tau_{p90})$.
 - **Hyperparameters:**
-  - `n_estimators`: 100
+  - `n_estimators`: 200
   - `learning_rate`: 0.05
   - `max_depth`: 5
   - `num_leaves`: 31
-  - `min_child_samples`: 10
-- **Agreement check:** Surrogate prediction agreement against the true anomaly flag is evaluated; typically achieves 98–100% agreement on the feature matrix.
+  - `min_child_samples`: 20
+- **Out-of-Sample Fidelity Evaluation:**
+  - To prevent in-sample memorisation and inflated fidelity claims, the surrogate is fitted strictly on an **80% training partition** using stratified splitting.
+  - Fidelity is evaluated on the **20% held-out test partition** using both agreement rate and the **Brier score** ($N^{-1}\sum(\hat{p}_i - y_i)^2$).
+  - **Empirical test results (June 2021 ProZorro sample):**
+    - Out-of-sample agreement: **99.9%** on held-out test set
+    - Test Brier score: **0.0025** (vs. naive baseline of **0.0900**, representing a 97.2% reduction in probability error)
+  - SHAP values are subsequently evaluated across all contracts using the trained surrogate for dashboard drill-down cards.
 
 ### 2. Additive Attribution Property
 For each tender $x$, the surrogate's margin prediction $f(x)$ decomposes into:

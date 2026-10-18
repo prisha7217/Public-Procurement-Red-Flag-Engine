@@ -211,6 +211,41 @@ def main() -> None:
     for band, cnt in tenders_gold["value_band"].value_counts().items():
         log.info("    %-10s %d", band, cnt)
 
+    # ── Fallback Frequency Audit ─────────────────────────────────────────────────────────
+    # Report what fraction of tenders end up at each fallback level.
+    # If Level 0 (finest granularity) covers < 50% of the dataset, the peer-group
+    # taxonomy may be too fine for the available data and normalization will be
+    # less meaningful at finer levels.
+    log.info("")
+    log.info("=== Peer-Group Fallback Frequency Audit ===")
+    total_n = len(tenders_gold)
+    level_labels_audit = {
+        0:  "Level 0 — method × cpv2 × band × year  (finest)",
+        1:  "Level 1 — method × cpv1 × band × year",
+        2:  "Level 2 — method × band × year",
+        3:  "Level 3 — method × year             (coarsest)",
+        -1: "Ungrouped (fallback exhausted)",
+    }
+    level_counts_audit = tenders_gold["peer_group_level"].value_counts().sort_index()
+    for lvl in sorted(level_labels_audit):
+        cnt = level_counts_audit.get(lvl, 0)
+        pct = 100 * cnt / total_n if total_n else 0
+        flag = "  ⚠️  <‣50%" if (lvl == 0 and pct < 50) else ""
+        log.info("  %s: %d tenders (%.1f%%)%s",
+                 level_labels_audit[lvl], cnt, pct, flag)
+
+    lvl0_pct = 100 * level_counts_audit.get(0, 0) / total_n if total_n else 0
+    if lvl0_pct < 50:
+        log.warning(
+            "Fallback audit: only %.1f%% of tenders resolved at Level 0 (finest). "
+            "Consider relaxing MIN_GROUP_SIZE or expanding the dataset before relying "
+            "on fine-grained CPV peer normalization.",
+            lvl0_pct,
+        )
+    else:
+        log.info("  Fallback audit: %.1f%% at finest level — peer taxonomy is well-supported.",
+                 lvl0_pct)
+
     out = args.gold / "tenders_gold.parquet"
     tenders_gold.to_parquet(out, index=False)
     log.info("")

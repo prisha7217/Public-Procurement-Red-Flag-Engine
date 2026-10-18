@@ -8,10 +8,16 @@ Tests cover:
   - Probability range [0, 1]
   - Residual arithmetic consistency
   - Flag logic (only single-bidder contracts can be unexpectedly_uncompetitive)
-  - Leakage guard: competition_scores must not contain numberOfTenderers or
-    any post-outcome column
-  - Stratified split coverage (every contract assigned to exactly one split)
+  - Leakage guard: competition_scores must not contain numberOfTenderers,
+    any post-outcome column, OR the now-removed buyer_prior_rate feature
+  - OOF coverage (every contract must have a prediction — GroupKFold)
   - Sanity: unexpectedly_uncompetitive rate < 100% (model has discriminative power)
+
+As of the Issue 1 leakage fix:
+  - buyer_prior_rate has been removed from the feature set
+  - StratifiedShuffleSplit replaced by GroupKFold(n_splits=5) by buyer_id
+  - split_set is now "oof" (out-of-fold) for all records
+  - split_method is now "group_kfold_buyer" for single-month datasets
 
 Run with:
     pytest tests/test_competition.py -v
@@ -82,6 +88,9 @@ FORBIDDEN_COLS = [
     # Raw indicator columns that embed numberOfTenderers
     "ind_low_competition",
     "score_composite",
+    # Removed leaky feature (Issue 1 fix): computed across full dataset
+    # including each row's own label; == target exactly for single-contract buyers.
+    "buyer_prior_rate",
 ]
 
 
@@ -202,7 +211,9 @@ class TestFlagLogic:
 # ── Split Coverage ─────────────────────────────────────────────────────────────
 
 class TestSplitCoverage:
-    VALID_SPLITS = {"train", "val", "test"}
+    # GroupKFold OOF: all records labelled "oof".
+    # Temporal split (multi-year data) uses "train" / "val" / "test".
+    VALID_SPLITS = {"train", "val", "test", "oof"}
 
     def test_split_set_values_valid(self, competition):
         invalid = set(competition["split_set"].unique()) - self.VALID_SPLITS
@@ -212,24 +223,32 @@ class TestSplitCoverage:
         null_count = competition["split_set"].isnull().sum()
         assert null_count == 0, f"{null_count} contracts have null split_set"
 
-    def test_all_three_splits_present(self, competition):
+    def test_all_records_have_oof_or_temporal_split(self, competition):
+        """
+        With GroupKFold OOF all records are labelled 'oof'.
+        With temporal split, all three sets must be present.
+        Both are acceptable.
+        """
         splits_found = set(competition["split_set"].unique())
-        missing = self.VALID_SPLITS - splits_found
-        assert not missing, f"Missing splits: {missing}"
+        is_oof = splits_found == {"oof"}
+        is_temporal = {"train", "val", "test"}.issubset(splits_found)
+        assert is_oof or is_temporal, (
+            f"Unexpected split set composition: {splits_found}. "
+            "Expected either {'oof'} (GroupKFold) or {'train','val','test'} (temporal)."
+        )
 
     def test_split_method_is_valid(self, competition):
-        valid_methods = {"temporal_year", "stratified_random"}
+        valid_methods = {"temporal_year", "group_kfold_buyer"}
         methods = set(competition["split_method"].unique())
         invalid = methods - valid_methods
         assert not invalid, f"Unknown split_method values: {invalid}"
 
-    def test_train_is_largest_split(self, competition):
-        split_counts = competition["split_set"].value_counts()
-        assert split_counts.get("train", 0) >= split_counts.get("val", 0), (
-            "Val set is larger than train set — unexpected."
-        )
-        assert split_counts.get("train", 0) >= split_counts.get("test", 0), (
-            "Test set is larger than train set — unexpected."
+    def test_all_predictions_present_for_oof(self, competition):
+        """With OOF GroupKFold, every contract must have a pred_prob."""
+        null_probs = competition["pred_prob_single_bidder"].isnull().sum()
+        assert null_probs == 0, (
+            f"{null_probs} contracts have null pred_prob_single_bidder. "
+            "Every contract must receive an OOF prediction."
         )
 
 

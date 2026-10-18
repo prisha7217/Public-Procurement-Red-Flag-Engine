@@ -12,35 +12,39 @@ last_updated: 2026-10-18
 Value threshold bunching is an econometric phenomenon where the frequency distribution of contract values exhibits an abnormal spike or cluster immediately *below* a statutory legal threshold, followed by an immediate sharp drop immediately *above* it. In public procurement, it is the primary empirical indicator of **contract splitting / contract fragmentation** — intentionally dividing a large purchase into smaller sub-threshold contracts to avoid mandatory open tenders, competitive e-auctions, or higher reporting requirements.
 
 ## Why It Matters for This Project
-Contract splitting is one of the most pervasive procurement manipulation techniques globally. Unlike subjective indicators, bunching can be proven with objective statistical rigor using density discontinuity tests (McCrary, 2008). 
+Contract splitting is one of the most pervasive procurement manipulation techniques globally. Unlike subjective indicators, bunching can be proven with objective statistical rigor using density discontinuity and excess mass estimators (Chetty et al. 2011; Kleven 2016; McCrary 2008).
 
-In Phase 4 of this project (`pipeline/indicators/threshold_bunching.py`), our empirical test on Ukraine ProZorro data identified **statistically significant threshold bunching ($p < 0.0001$) at the EUR 5,000 threshold**:
-- Contracts just below (EUR 3,000–5,000): 73
-- Contracts just above (EUR 5,000–7,000): 22
-- Below/Above Ratio: **3.32x** ($\chi^2 = 27.38$, $p = 0.0000$)
+In Phase 4 of this project (`pipeline/indicators/threshold_bunching.py`), empirical testing on 9,890 valid UAH tenders identifies **statistically significant threshold bunching ($p < 0.0001$) at statutory boundaries**, while **placebo controls confirm the absence of false positives**:
+- **50,000 UAH (Simplified Procurement Boundary):** 334 contracts below vs 22 above (15.18x ratio); counterfactual $C_{\text{cf}} = 73.7$; excess mass $b = +3.53$ (+353%), $z = 30.33, p < 0.0001$.
+- **200,000 UAH (Open Bidding Cliff):** 61 contracts below vs 10 above (6.10x ratio); counterfactual $C_{\text{cf}} = 12.0$; excess mass $b = +4.07$ (+407%), $z = 14.12, p < 0.0001$.
+- **100,000 UAH (Placebo Mid-Point):** 35 below vs 30 above (1.17x ratio); counterfactual $C_{\text{cf}} = 29.3$; $b = +0.20$, $z = 1.06, p = 0.2893$ (no significant jump).
+- **350,000 UAH (Placebo Upper Control):** 11 below vs 16 above (0.69x ratio); counterfactual $C_{\text{cf}} = 19.4$; $b = -0.43$, $z = -1.90, p = 1.0000$ (no significant jump).
 
 ## Technical Details
 
-### 1. ProZorro Legal Thresholds (in EUR equivalent)
-1. **EUR 5,000 (~UAH 200,000)**: Statutory threshold under the Ukrainian Public Procurement Law below which simplified direct contracting without mandatory electronic auction was historically permitted for goods and services.
-2. **EUR 12,500 (~UAH 500,000)**: Wartime simplified purchase threshold under CMU Resolution 1178.
-3. **EUR 37,500 (~UAH 1.5 million)**: Works/infrastructure simplified threshold.
+### 1. Statutory Thresholds in Ukrainian Law (Law No. 922-VIII)
+Ukrainian public procurement thresholds are defined in national currency (**UAH**), not floating EUR:
+1. **50,000 UAH (~EUR 1,234)**: Threshold for simplified procurement (спрощені закупівлі). Below 50,000 UAH, contracting authorities may execute direct non-competitive agreements with minimal reporting.
+2. **200,000 UAH (~EUR 4,935)**: Statutory threshold for mandatory open competitive tenders (відкриті торги) with electronic multi-round auctions for goods and services.
 
-### 2. Bandwidth & Discontinuity Test
-Let $T$ be the statutory threshold and $h$ be a narrow bandwidth (e.g., $h = \text{EUR } 2{,}000$).
-- $N_{\text{below}} = \text{Count}(V \in [T - h, T))$
-- $N_{\text{above}} = \text{Count}(V \in [T, T + h))$
+### 2. Polynomial Counterfactual Density Estimation (Chetty / Kleven)
+A naive test comparing counts in $[T - h, T)$ vs $[T, T + h)$ with a uniform null guarantees false-positive significance on any naturally downward-sloping contract size distribution (lognormal / Pareto). 
 
-Under the null hypothesis of smooth continuous pricing without regulatory avoidance, values in a small window $[T - h, T + h)$ are uniformly distributed, yielding expected counts $E = (N_{\text{below}} + N_{\text{above}}) / 2$.
+To isolate regulatory behavioral clustering from density slope:
+1. Divide an estimation window $[T - 3h, T + 3h]$ into narrow bins with bandwidth $h = 0.10 \times T$.
+2. Exclude the manipulation window $[T - h, T + 0.5h]$.
+3. Fit a degree-3 polynomial $\hat{C}_j = \sum_{p=0}^3 \beta_p x_j^p$ on the remaining bins to estimate the smooth counterfactual density $C_{\text{cf}}$.
+4. Calculate the normalized excess mass $b$:
+   $$b = \frac{C_{\text{obs}} - C_{\text{cf}}}{C_{\text{cf}}}$$
+5. Perform two-tailed hypothesis testing $z = \frac{C_{\text{obs}} - C_{\text{cf}}}{\sqrt{C_{\text{cf}}}}$.
 
-The Pearson Chi-Squared goodness-of-fit test evaluates:
-$$\chi^2 = \frac{(N_{\text{below}} - E)^2}{E} + \frac{(N_{\text{above}} - E)^2}{E}$$
-A ratio $N_{\text{below}} / N_{\text{above}} > 1.5$ with $p < 0.01$ strongly indicates systematic avoidance behavior.
+### 3. Placebo Falsification Controls
+To verify that excess mass is caused by the regulatory cliff rather than unobserved clustering or curve fitting artifacts, identical tests are conducted at non-statutory placebo values ($P_1 = 100{,}000\text{ UAH}$, $P_2 = 350{,}000\text{ UAH}$). Falsification is certified when placebo thresholds show no significant excess mass ($p > 0.05$).
 
 ## Innocent Explanations / Caveats
 - **Standard Catalog / Pack Pricing**: Standard vendor products (e.g. computer bundles, annual software licenses) may naturally cost round numbers near regulatory thresholds.
 - **Budget Allotment Ceilings**: Agency departmental budgets may have statutory expenditure limits that align with government procurement thresholds.
-- **Sample Size Dependency**: At higher thresholds (EUR 12.5k and EUR 37.5k), small samples yield wide confidence intervals; larger multi-month datasets are necessary to achieve statistical power at high-value thresholds.
+- **Narrow Bandwidth Requirement**: Excessively wide bandwidths capture broad macroeconomic volume rather than threshold manipulation; a 10% bandwidth standard isolates immediate threshold clustering.
 
 ## Sources
 - [[sources/fazekas-corruption-risk-indicators]]

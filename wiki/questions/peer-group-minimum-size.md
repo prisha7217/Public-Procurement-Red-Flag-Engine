@@ -28,8 +28,8 @@ In our empirical run on 3,000 tenders:
 - Only 4 groups had $N \le 10$, confirming that the 4-level hierarchy successfully maintains statistical stability across 99.8% of tenders.
 
 ## Evidence
-- [`pipeline/indicators/peer_groups.py`](file:///pipeline/indicators/peer_groups.py)
-- [`data/gold/peer_group_sizes.parquet`](file:///data/gold/peer_group_sizes.parquet)
+- [`pipeline/indicators/peer_groups.py`](../../pipeline/indicators/peer_groups.py)
+- [`data/gold/peer_group_sizes.parquet`](../../data/gold/peer_group_sizes.parquet)
 
 ## Related Questions
 - [[questions/publisher-selection-audit]]

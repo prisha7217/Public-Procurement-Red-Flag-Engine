@@ -68,25 +68,46 @@ log = logging.getLogger("explain")
 
 def fit_surrogate(X: np.ndarray, y: np.ndarray,
                   feature_names: list[str],
-                  random_state: int = 42):
+                  random_state: int = 42,
+                  test_size: float = 0.20):
     """
     Fit a LightGBM binary classifier as a surrogate for the IF+LOF ensemble.
-    Returns the fitted model.
+
+    Uses an 80/20 stratified train/test split so that reported fidelity metrics
+    (accuracy, Brier score) are evaluated on held-out data and therefore reflect
+    genuine out-of-sample performance, not training-set memorisation.
+
+    Returns (model, fidelity_dict) where fidelity_dict contains:
+      - train_n, test_n
+      - test_accuracy  : agreement with anomaly_flag on held-out set
+      - test_brier     : Brier score on held-out set (lower = better; 0.25 = chance)
+      - X_test, y_test : held-out arrays (for SHAP computation on test subset)
     """
+    from sklearn.model_selection import train_test_split
     import lightgbm as lgb
-    dtrain = lgb.Dataset(X, label=y, feature_name=feature_names)
+
+    # ── Stratified split ──────────────────────────────────────────────────────
+    # Stratify on y so the rare anomaly class appears in both partitions.
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y,
+        test_size=test_size,
+        random_state=random_state,
+        stratify=y if y.sum() >= 2 else None,   # fallback if only 1 positive
+    )
+
+    dtrain = lgb.Dataset(X_train, label=y_train, feature_name=feature_names)
     params = {
-        "objective":      "binary",
-        "metric":         "binary_logloss",
-        "learning_rate":  0.05,
-        "num_leaves":     31,
-        "max_depth":      5,
+        "objective":         "binary",
+        "metric":            "binary_logloss",
+        "learning_rate":     0.05,
+        "num_leaves":        31,
+        "max_depth":         5,
         "min_child_samples": 20,
-        "colsample_bytree": 0.8,
-        "subsample":      0.8,
-        "n_estimators":   200,
-        "verbose":        -1,
-        "seed":           random_state,
+        "colsample_bytree":  0.8,
+        "subsample":         0.8,
+        "n_estimators":      200,
+        "verbose":           -1,
+        "seed":              random_state,
     }
     callbacks = [lgb.log_evaluation(period=-1)]  # suppress verbose output
     model = lgb.train(
@@ -95,7 +116,26 @@ def fit_surrogate(X: np.ndarray, y: np.ndarray,
         num_boost_round=200,
         callbacks=callbacks,
     )
-    return model
+
+    # ── Held-out fidelity ─────────────────────────────────────────────────────
+    test_probs = model.predict(X_test)                       # P(anomaly)
+    test_preds = (test_probs >= 0.5).astype(int)
+    test_accuracy = (test_preds == y_test).mean()
+    # Brier score: mean squared error of predicted probability vs label
+    # Naive (always-predict-mean) Brier score for reference
+    base_brier = float(np.mean((y_test - y_test.mean()) ** 2))
+    test_brier  = float(np.mean((test_probs - y_test) ** 2))
+
+    fidelity = {
+        "train_n":       len(y_train),
+        "test_n":        len(y_test),
+        "test_accuracy": float(test_accuracy),
+        "test_brier":    test_brier,
+        "base_brier":    base_brier,
+        "X_test":        X_test,
+        "y_test":        y_test,
+    }
+    return model, fidelity
 
 
 def compute_shap_values(model, X: np.ndarray, feature_names: list[str]) -> np.ndarray:
@@ -205,16 +245,25 @@ def main() -> None:
     log.info("Loaded feature matrix (%d × %d)", *X.shape)
     log.info("Anomaly flag prevalence: %.1f%%", 100 * y.mean())
 
-    # ── Fit surrogate LightGBM ────────────────────────────────────────────────
+    # ── Fit surrogate LightGBM (80/20 train/test split) ──────────────────────
     log.info("")
-    log.info("Fitting LightGBM surrogate ...")
-    model = fit_surrogate(X, y, feature_names=feat_cols, random_state=args.random_state)
-    train_preds = (model.predict(X) >= 0.5).astype(int)
-    agreement   = (train_preds == y).mean()
-    log.info("  Surrogate training agreement with anomaly flag: %.1f%%", 100 * agreement)
+    log.info("Fitting LightGBM surrogate (80/20 stratified train/test split) ...")
+    model, fidelity = fit_surrogate(
+        X, y, feature_names=feat_cols,
+        random_state=args.random_state,
+        test_size=0.20,
+    )
+    log.info("  Train N = %d  |  Test N = %d", fidelity["train_n"], fidelity["test_n"])
+    log.info("  Held-out fidelity (test set):")
+    log.info("    Agreement with anomaly flag : %.1f%%", 100 * fidelity["test_accuracy"])
+    log.info("    Brier score                 : %.4f  (naive baseline: %.4f)",
+             fidelity["test_brier"], fidelity["base_brier"])
+    log.info("  NOTE: fidelity is out-of-sample — model was fit on training partition only.")
 
-    # ── SHAP values ───────────────────────────────────────────────────────────
-    log.info("Computing SHAP values ...")
+    # ── SHAP values (computed on full dataset for per-contract explanations) ──
+    # SHAP is computed on all N records for complete dashboard coverage.
+    # The surrogate itself was fitted on the 80% training partition.
+    log.info("Computing SHAP values (full dataset) ...")
     shap_vals = compute_shap_values(model, X, feat_cols)
     log.info("  SHAP values shape: %s", shap_vals.shape)
 

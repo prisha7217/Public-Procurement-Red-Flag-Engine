@@ -76,4 +76,18 @@
 
 ---
 
+## [2026-10-18] code | Phase 4 Gold Layer Scripts Written
+
+- Implemented `pipeline/indicators/peer_groups.py` — assigns each tender a peer group via `method × cpv_2digit × value_band × year`; four-level fallback hierarchy (levels 0–3) for thin groups; writes `data/gold/tenders_gold.parquet`.
+- Implemented `pipeline/indicators/compute_indicators.py` — computes 6 raw risk indicators: `ind_single_bidder`, `ind_non_open`, `ind_short_window`, `ind_window_days`, `ind_award_overrun`, `ind_supplier_hhi` (HHI 0–10,000), `ind_repeat_winner`; writes `data/gold/indicators_raw.parquet`.
+- Implemented `pipeline/indicators/normalize.py` — peer-group percentile normalization (0.0–1.0) for all indicators; inverts direction for `ind_window_days` (short = risky); writes `data/gold/indicators_normalised.parquet` and `peer_group_sizes.parquet`.
+- Implemented `pipeline/indicators/composite_score.py` — weighted composite (Fazekas 2016 weights: single_bidder 0.25, non_open 0.20, supplier_hhi 0.20, award_overrun 0.15, short_window 0.10, repeat_winner 0.10); re-ranks to dataset-wide percentile; assigns Low/Medium/High/Critical tiers; writes `data/gold/scores.parquet`.
+- Implemented `pipeline/indicators/threshold_bunching.py` — bandwidth-based count test and chi-squared test at ProZorro legal thresholds (EUR 5k, 12.5k, 37.5k); writes `data/gold/threshold_bunching.parquet` and `docs/threshold_bunching.md`.
+- Implemented `tests/test_gold.py` — 32 tests covering peer group validation, raw indicator sanity, normalized score range/monotonicity, composite score calibration, and unit tests for all helper functions.
+- **Note:** Sample data (3,000 records) is sufficient to run and validate the pipeline. Peer group thin-ness will be visible in the `peer_group_sizes.parquet` diagnostic. Full dataset needed before Phase 5 ML training.
+
+**Next action:** Run Phase 4 scripts in order (peer_groups → compute_indicators → normalize → composite_score → threshold_bunching), then run `pytest tests/test_gold.py`.
+
+---
+
 *Add new entries above this line.*

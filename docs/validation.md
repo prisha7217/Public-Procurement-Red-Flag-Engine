@@ -11,10 +11,10 @@ that scores capture real procurement anomalies rather than noise.
 
 | Test | Spearman ρ | p-value | Interpretation |
 |------|-----------|---------|----------------|
-| rank_correlation_composite_vs_anomaly | -0.1975 | 9.18e-28 | Little / no agreement |
-| weight_perturbation_stability | 0.9153 | — | Strong agreement (min_rho=0.5075) |
-| convergent_validity_award_overrun | 0.0392 | 3.16e-02 | Little / no agreement |
-| peer_group_rank_stability | -0.1884 | — | Little / no agreement (66 groups) |
+| rank_correlation_composite_vs_anomaly | -0.0801 | 1.06e-15 | Little / no agreement |
+| weight_perturbation_stability | 0.9261 | — | Strong agreement (min_rho=0.4914) |
+| convergent_validity_award_overrun | 0.0307 | 2.17e-03 | Little / no agreement |
+| peer_group_rank_stability | 0.0402 | — | Little / no agreement (91 groups) |
 
 ## Notes
 

@@ -179,7 +179,29 @@
 
 **Next action:** Scale up ingestion pipeline (fetch full multi-month/multi-year OCDS sample) and run end-to-end batch refresh across Bronze, Silver, Gold, and ML layers.
 
+## [2026-10-18] model | Phase 6 Competition-Expectation Model Implemented and Verified (20/20 Tests Passed)
+
+- **Engineered Pre-Outcome LightGBM Classifier (`pipeline/models/competition.py`):**
+  - Trains binary classifier predicting single-bidder probability exclusively from structural, pre-outcome features (procedure type, 1-digit CPV sector, value band ordinal, log contract value, submission window log, buyer historical single-bidder rate, peer group sample size, peer group fallback level).
+  - Strictly excludes `numberOfTenderers`, award values, and post-outcome columns to prevent data leakage.
+  - Implemented robust splitting logic: stratified random split (70/15/15) on single-month datasets with fallback detection; automatic temporal year splitting when ≥3 distinct years with ≥100 samples are present.
+  - Computes per-tender `pred_prob_single_bidder` and `competition_residual` (`actual - pred_prob`). Flags tenders with residual ≥ 0.40 as `unexpectedly_uncompetitive`.
+  - Computes global mean |SHAP| feature attributions and generates formal evaluation report at `docs/competition_eval.md`.
+  - Outputs `data/gold/competition_scores.parquet` (3,000 rows).
+- **Automated Test Suite (`tests/test_competition.py`):**
+  - Implemented 20 automated tests verifying schema constraints, absence of post-outcome leakage columns, probability bounds $[0, 1]$, residual arithmetic consistency, boolean flag logic, split assignment integrity, and cross-table referential integrity.
+  - 100% test pass rate (20/20 passed in 0.55s).
+- **Master Pipeline Integration (`pipeline/run_pipeline.py`):**
+  - Registered competition model as Stage 14 in the end-to-end master orchestrator.
+- **Dashboard Integration & Navigation Polish:**
+  - Added cached loader `load_competition_scores()` and merged into `get_master_data()` in `app/data_loader.py`.
+  - Upgraded `app/pages/1_Contract_Explorer.py` with competition filters, table columns, a 5th metadata card, and a dedicated "Competition Signal" tab with gauge, residual bar, and automated analytical interpretation.
+  - Added illuminated top-left toggle button styling for `stSidebarCollapsedControl` and integrated a persistent top navigation bar (`render_top_navigation`) across all 5 pages.
+
+**Next action:** Scale up ingestion pipeline (fetch expanded multi-month/multi-year OCDS sample) and execute master pipeline `pipeline/run_pipeline.py`.
+
 ---
 
 *Add new entries above this line.*
+
 

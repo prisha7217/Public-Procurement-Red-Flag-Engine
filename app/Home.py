@@ -25,6 +25,7 @@ try:
     from app.components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
         RISK_COLORS,
     )
 except ModuleNotFoundError:
@@ -36,6 +37,7 @@ except ModuleNotFoundError:
     from components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
         RISK_COLORS,
     )
 
@@ -73,6 +75,8 @@ with st.sidebar:
 st.markdown('<div class="section-eyebrow">EXECUTIVE INTELLIGENCE DASHBOARD</div>', unsafe_allow_html=True)
 st.title("Public Procurement Red-Flag Engine")
 st.markdown("Peer-normalized risk scoring, unsupervised anomaly detection, and explainable audit triage for public procurement.")
+
+render_top_navigation("Overview")
 
 render_disclaimer_banner()
 

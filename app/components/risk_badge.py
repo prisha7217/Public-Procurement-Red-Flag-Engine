@@ -104,6 +104,74 @@ def inject_custom_css():
             visibility: hidden;
         }
 
+        /* Ensure the sidebar toggle button is ALWAYS prominently visible, illuminated and pinned */
+        [data-testid="stSidebarCollapsedControl"],
+        [data-testid="collapsedControl"] {
+            display: flex !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            position: fixed !important;
+            top: 0.65rem !important;
+            left: 0.75rem !important;
+            z-index: 9999999 !important;
+            background: #1E293B !important;
+            border: 1.5px solid #3B82F6 !important;
+            border-radius: 8px !important;
+            padding: 4px 8px !important;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
+            cursor: pointer !important;
+        }
+
+        [data-testid="stSidebarCollapsedControl"] button,
+        [data-testid="collapsedControl"] button {
+            background: transparent !important;
+            color: #60A5FA !important;
+            border: none !important;
+        }
+
+        [data-testid="stSidebarCollapsedControl"] svg,
+        [data-testid="collapsedControl"] svg {
+            fill: #60A5FA !important;
+            stroke: #60A5FA !important;
+            width: 20px !important;
+            height: 20px !important;
+        }
+
+        [data-testid="stSidebarCollapsedControl"]:hover,
+        [data-testid="collapsedControl"]:hover {
+            background: #2563EB !important;
+            border-color: #60A5FA !important;
+        }
+
+        [data-testid="stSidebarCollapsedControl"]:hover svg,
+        [data-testid="collapsedControl"]:hover svg {
+            fill: #FFFFFF !important;
+            stroke: #FFFFFF !important;
+        }
+
+        /* Top navigation link bar styling */
+        div[data-testid="stPageLink-NavLink"] {
+            background: var(--secondary-background-color, rgba(255, 255, 255, 0.05)) !important;
+            border: 1px solid rgba(148, 163, 184, 0.25) !important;
+            border-radius: 8px !important;
+            padding: 0.45rem 0.85rem !important;
+            transition: all 0.15s ease-in-out !important;
+            font-size: 0.82rem !important;
+            font-weight: 600 !important;
+            text-align: center !important;
+            justify-content: center !important;
+        }
+        div[data-testid="stPageLink-NavLink"]:hover {
+            border-color: #3B82F6 !important;
+            background: rgba(59, 130, 246, 0.12) !important;
+            color: #60A5FA !important;
+        }
+        div[data-testid="stPageLink-NavLink"][aria-current="page"] {
+            border-color: #3B82F6 !important;
+            background: #2563EB !important;
+            color: #FFFFFF !important;
+        }
+
         /* Main layout styling */
         .block-container {
             padding-top: 1.8rem !important;
@@ -293,3 +361,22 @@ def render_metric_card(label: str, value: str, subtext: str = ""):
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_top_navigation(active_page: str = "Overview"):
+    """
+    Renders an enterprise horizontal navigation bar at the top of each page.
+    This guarantees tabs can be switched seamlessly even when the sidebar is collapsed.
+    """
+    pages = [
+        ("Executive Overview", "Home.py"),
+        ("Contract Explorer", "pages/1_Contract_Explorer.py"),
+        ("Buyer Risk", "pages/2_Buyer_Risk.py"),
+        ("Indicators & Integrity", "pages/3_Indicators_&_Integrity.py"),
+        ("Methodology & Validation", "pages/4_Methodology_&_Validation.py"),
+    ]
+    cols = st.columns(len(pages))
+    for col, (label, path) in zip(cols, pages):
+        with col:
+            st.page_link(path, label=label, use_container_width=True)
+    st.markdown("<div style='margin-bottom: 1.25rem;'></div>", unsafe_allow_html=True)

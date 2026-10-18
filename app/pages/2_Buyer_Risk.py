@@ -19,6 +19,7 @@ try:
     from app.components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
         RISK_COLORS,
     )
 except ModuleNotFoundError:
@@ -26,12 +27,14 @@ except ModuleNotFoundError:
     from components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
         RISK_COLORS,
     )
 
 st.set_page_config(
     page_title="Buyer Risk & Concentration · Red-Flag Engine",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 inject_custom_css()
@@ -39,6 +42,8 @@ inject_custom_css()
 st.markdown('<div class="section-eyebrow">INSTITUTIONAL ANALYSIS & CONCENTRATION</div>', unsafe_allow_html=True)
 st.title("Buyer Risk & Concentration Profiles")
 st.markdown("Analyze contracting authorities for institutional risk patterns, supplier market share, and repeat-winner tendencies.")
+
+render_top_navigation("Buyer Risk")
 
 render_disclaimer_banner()
 

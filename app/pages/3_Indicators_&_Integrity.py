@@ -24,6 +24,7 @@ try:
     from app.components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
         INDICATOR_LABELS,
     )
 except ModuleNotFoundError:
@@ -34,12 +35,14 @@ except ModuleNotFoundError:
     from components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
         INDICATOR_LABELS,
     )
 
 st.set_page_config(
     page_title="Indicators & Integrity Tests · Red-Flag Engine",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 inject_custom_css()
@@ -47,6 +50,8 @@ inject_custom_css()
 st.markdown('<div class="section-eyebrow">STATISTICAL CORRELATION & THRESHOLD INTEGRITY</div>', unsafe_allow_html=True)
 st.title("Red Flag Indicators & Integrity Tests")
 st.markdown("Investigate statistical correlations between risk red flags and audit threshold bunching behavior.")
+
+render_top_navigation("Indicators & Integrity")
 
 render_disclaimer_banner()
 
@@ -123,6 +128,18 @@ with tab_corr:
         st.caption(
             "Note: Peer normalization isolates idiosyncratic deviations by controlling for market size and CPV sector conventions."
         )
+
+        with st.expander("Why are certain cells blank in this matrix?", expanded=False):
+            st.markdown(
+                """
+                **Blank cells occur where an indicator has zero variance ($\sigma = 0$), making correlation mathematically undefined ($\frac{0}{0} = \text{NaN}$):**
+
+                - **Non-Open Procedure (Entire Row & Column):** Procedure type (`procurement_method`) is one of the four partitioning axes used to construct peer groups (`method × CPV sector × value band × year`). Because every contract in a peer group shares the exact same procedure type by definition, within-group variance is zero. Every contract receives the neutral median score of `0.5`, resulting in $\sigma = 0.000$ across all 3,000 records.
+                - **Window Days Anomaly × Award Overrun:** In this sample, 314 contracts published tender submission window dates. Within that specific subset, exactly zero contracts experienced an award overrun (`score_award_overrun = 0.5` across all 314). On complete pairwise observations, zero variance similarly yields $\text{NaN}$.
+
+                *Cross-market insight: When calculated on raw un-normalized indicator flags, Non-Open Procedure correlates strongly with Single Bidder (+0.745), aligning with procurement theory.*
+                """
+            )
 
 # Tab 2: Threshold Bunching
 with tab_bunching:

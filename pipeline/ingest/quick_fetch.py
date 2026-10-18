@@ -2,10 +2,11 @@
 quick_fetch.py
 --------------
 Downloads a sample of OCDS-compliant procurement releases from the Ukraine
-ProZorro public API and saves them as JSON Lines to data/raw/.
+ProZorro public API with high-throughput concurrent fetching and saves them
+as JSON Lines to data/raw/.
 
 Usage:
-    python pipeline/ingest/quick_fetch.py [--limit 1000] [--year 2021]
+    python pipeline/ingest/quick_fetch.py [--limit 10000] [--year 2021] [--workers 8]
 
 The ProZorro public API is OCDS-compliant (v2.5).
 API docs: https://public.procurement.ua/api/2.5/
@@ -15,15 +16,18 @@ Output:
     data/raw/prozorro_fetch_log.json        (run metadata: url, count, timestamp)
 """
 
+from __future__ import annotations
 import argparse
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 # ---------------------------------------------------------------------------
 # Config
@@ -31,41 +35,47 @@ import requests
 BASE_URL = "https://public-api.prozorro.gov.ua/api/2.5/tenders"
 PAGE_SIZE = 100           # max supported by the API
 REQUEST_TIMEOUT = 30      # seconds
-SLEEP_BETWEEN_REQUESTS = 0.3  # be polite to the API
 
-# Date range for peacetime data (avoid wartime disruption 2022+).
-# Use mid-year offsets (June/March) to avoid the New Year midnight batch effect:
-# at 2021-01-01T00:00:00 the API queue is flooded with year-end automated
-# expirations — tenders that failed with zero bids — skewing numberOfTenderers
-# completeness steeply downward.
+# Peacetime mid-year date ranges to avoid year-end midnight automated expiration batch
 YEAR_DATE_RANGES = {
-    2021: ("2021-06-01T00:00:00+00:00", "2021-06-30T23:59:59+00:00"),  # mid-year (use this)
+    2021: ("2021-06-01T00:00:00+00:00", "2021-06-30T23:59:59+00:00"),
     2020: ("2020-06-01T00:00:00+00:00", "2020-06-30T23:59:59+00:00"),
     2019: ("2019-06-01T00:00:00+00:00", "2019-06-30T23:59:59+00:00"),
-    # NOTE: avoid --year 2021 with Jan offset — it hits the New Year midnight batch
-    # (thousands of zero-bid expirations at 00:00-06:00 UTC on Jan 1st)
 }
 
-RAW_DIR = Path(__file__).parents[2] / "data" / "raw"
+RAW_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "raw"
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
-def get_session() -> requests.Session:
+def get_session(pool_size: int = 16) -> requests.Session:
+    """Create requests session with connection pooling and automatic retries."""
     session = requests.Session()
     session.headers.update({
         "Accept": "application/json",
         "User-Agent": "procurement-redflag-research/1.0 (MSc portfolio project)",
     })
+    
+    retry_strategy = Retry(
+        total=3,
+        backoff_factor=0.5,
+        status_forcelist=[429, 500, 502, 503, 504],
+        raise_on_status=False,
+    )
+    adapter = HTTPAdapter(
+        max_retries=retry_strategy,
+        pool_connections=pool_size,
+        pool_maxsize=pool_size,
+    )
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
     return session
 
 
 def fetch_tender_list(session: requests.Session, year: int, limit: int) -> list[str]:
     """Fetch a list of tender IDs modified within or starting from the target year."""
-    # Use mid-year offset (from YEAR_DATE_RANGES) to avoid the New Year midnight batch
-    # of automated zero-bid expirations.
     date_range = YEAR_DATE_RANGES.get(year)
     if date_range:
         dt = datetime.fromisoformat(date_range[0])
@@ -74,7 +84,7 @@ def fetch_tender_list(session: requests.Session, year: int, limit: int) -> list[
     offset = f"{dt.timestamp():.6f}"
     ids: list[str] = []
 
-    print(f"  Fetching tender list for {year} (target: {limit} records, starting offset: {offset} [{dt.date()}])...")
+    print(f"Fetching tender IDs for {year} (target: {limit:,} records, offset: {offset} [{dt.date()}])...")
 
     while len(ids) < limit:
         params: dict = {
@@ -86,7 +96,7 @@ def fetch_tender_list(session: requests.Session, year: int, limit: int) -> list[
             resp = session.get(BASE_URL, params=params, timeout=REQUEST_TIMEOUT)
             resp.raise_for_status()
         except requests.RequestException as exc:
-            print(f"  [ERROR] List page fetch failed: {exc}", file=sys.stderr)
+            print(f"[ERROR] List page fetch failed: {exc}", file=sys.stderr)
             break
 
         data = resp.json()
@@ -103,10 +113,10 @@ def fetch_tender_list(session: requests.Session, year: int, limit: int) -> list[
         if not next_page:
             break
         offset = next_page.get("offset")
-        print(f"    Collected {len(ids)}/{limit} IDs...", end="\r")
-        time.sleep(SLEEP_BETWEEN_REQUESTS)
+        print(f"Collected {len(ids):,}/{limit:,} IDs...", end="\r")
+        time.sleep(0.1)
 
-    print(f"\n  Found {len(ids)} tender IDs.")
+    print(f"\nCollected total {len(ids):,} tender IDs.")
     return ids[:limit]
 
 
@@ -120,21 +130,7 @@ def fetch_tender_detail(session: requests.Session, tender_id: str) -> dict | Non
         resp.raise_for_status()
         return resp.json().get("data", {})
     except requests.RequestException as exc:
-        print(f"  [WARN] Could not fetch {tender_id}: {exc}", file=sys.stderr)
         return None
-
-
-def iter_releases(session: requests.Session, ids: list[str]) -> Iterator[dict]:
-    """Yield full tender detail records, logging progress."""
-    total = len(ids)
-    for idx, tid in enumerate(ids, 1):
-        record = fetch_tender_detail(session, tid)
-        if record:
-            yield record
-        if idx % 50 == 0 or idx == total:
-            print(f"  Downloaded {idx}/{total} records...", end="\r")
-        time.sleep(SLEEP_BETWEEN_REQUESTS)
-    print()  # newline after progress
 
 
 # ---------------------------------------------------------------------------
@@ -143,15 +139,19 @@ def iter_releases(session: requests.Session, ids: list[str]) -> Iterator[dict]:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Fetch a sample of Ukraine ProZorro OCDS data."
+        description="Fetch a sample of Ukraine ProZorro OCDS data with concurrent streaming."
     )
     parser.add_argument(
-        "--limit", type=int, default=1000,
-        help="Number of tenders to download (default: 1000)"
+        "--limit", type=int, default=10000,
+        help="Number of tenders to download (default: 10000)"
     )
     parser.add_argument(
         "--year", type=int, default=2021, choices=list(YEAR_DATE_RANGES),
         help="Year to sample from (default: 2021, peacetime)"
+    )
+    parser.add_argument(
+        "--workers", type=int, default=8,
+        help="Concurrent download workers (default: 8)"
     )
     args = parser.parse_args()
 
@@ -159,27 +159,57 @@ def main():
     output_path = RAW_DIR / f"prozorro_sample_{args.year}.jsonl"
     log_path = RAW_DIR / "prozorro_fetch_log.json"
 
-    print(f"\n{'='*60}")
-    print(f"  ProZorro Quick Fetch — Ukraine OCDS Sample")
-    print(f"  Year: {args.year}  |  Target records: {args.limit}")
+    print(f"\n{'='*65}")
+    print(f"  ProZorro OCDS Fetcher (Parallel Engine)")
+    print(f"  Year: {args.year} | Target: {args.limit:,} | Workers: {args.workers}")
     print(f"  Output: {output_path}")
-    print(f"{'='*60}\n")
+    print(f"{'='*65}\n")
 
-    session = get_session()
+    session = get_session(pool_size=args.workers * 2)
 
-    # Phase 1: Get tender IDs
+    # Phase 1: Retrieve list of IDs
+    t0 = time.time()
     ids = fetch_tender_list(session, year=args.year, limit=args.limit)
     if not ids:
-        print("\n[FATAL] No tender IDs retrieved. Check network/API.", file=sys.stderr)
+        print("[FATAL] No tender IDs retrieved. Check network/API connection.", file=sys.stderr)
         sys.exit(1)
 
-    # Phase 2: Download full releases and stream to JSONL
+    # Phase 2: Parallel download
+    print(f"\nStarting parallel download across {args.workers} workers...")
     count = 0
     failed = 0
+    start_time = time.time()
+
     with open(output_path, "w", encoding="utf-8") as fh:
-        for release in iter_releases(session, ids):
-            fh.write(json.dumps(release, ensure_ascii=False) + "\n")
-            count += 1
+        with ThreadPoolExecutor(max_workers=args.workers) as executor:
+            future_to_id = {executor.submit(fetch_tender_detail, session, tid): tid for tid in ids}
+
+            for future in as_completed(future_to_id):
+                record = future.result()
+                if record:
+                    fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    count += 1
+                else:
+                    failed += 1
+
+                total_done = count + failed
+                if total_done % 100 == 0 or total_done == len(ids):
+                    elapsed = time.time() - start_time
+                    rate = total_done / elapsed if elapsed > 0 else 0
+                    eta = (len(ids) - total_done) / rate if rate > 0 else 0
+                    print(
+                        f"  Downloaded: {count:,}/{len(ids):,} ({total_done/len(ids)*100:.1f}%) | "
+                        f"Speed: {rate:.1f} rec/s | ETA: {eta/60:.1f} min",
+                        end="\r",
+                    )
+
+    elapsed_total = time.time() - t0
+    print(f"\n\n{'='*65}")
+    print(f"  Ingestion Complete!")
+    print(f"  Successfully saved: {count:,} records in {elapsed_total/60:.1f} minutes")
+    print(f"  Failed / 404s:      {failed:,}")
+    print(f"  File size:          {output_path.stat().st_size / 1e6:.1f} MB")
+    print(f"{'='*65}\n")
 
     # Phase 3: Write fetch log
     log = {
@@ -188,18 +218,13 @@ def main():
         "year": args.year,
         "requested": args.limit,
         "downloaded": count,
-        "failed": len(ids) - count,
+        "failed": failed,
+        "elapsed_seconds": round(elapsed_total, 1),
+        "workers": args.workers,
         "output_file": str(output_path.name),
     }
     with open(log_path, "w", encoding="utf-8") as lf:
         json.dump(log, lf, indent=2)
-
-    print(f"\n{'='*60}")
-    print(f"  Done! {count} releases saved to {output_path.name}")
-    print(f"  Failed:  {len(ids) - count}")
-    print(f"  Log:     {log_path.name}")
-    print(f"\n  Next step: python pipeline/ingest/audit_fields.py")
-    print(f"{'='*60}\n")
 
 
 if __name__ == "__main__":

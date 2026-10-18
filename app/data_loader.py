@@ -85,9 +85,23 @@ def load_indicators_normalised() -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False)
+def load_competition_scores() -> pd.DataFrame:
+    """
+    Load competition-expectation model outputs.
+    Columns: ocid, pred_prob_single_bidder, competition_residual,
+             unexpectedly_uncompetitive, split_set, split_method.
+    """
+    p = DATA_DIR / "competition_scores.parquet"
+    if not p.exists():
+        return pd.DataFrame()
+    return pd.read_parquet(p)
+
+
+@st.cache_data(show_spinner=False)
 def get_master_data() -> pd.DataFrame:
     """
-    Merge scores, anomaly flags, and SHAP drivers into a unified contract-level dataframe.
+    Merge scores, anomaly flags, SHAP drivers, and competition-expectation
+    model signals into a unified contract-level dataframe.
     """
     scores = load_scores()
     if scores.empty:
@@ -96,6 +110,7 @@ def get_master_data() -> pd.DataFrame:
     anomaly = load_anomaly_scores()
     shap_sum = load_shap_summary()
     tenders = load_tenders_gold()
+    competition = load_competition_scores()
 
     df = scores.copy()
 
@@ -112,5 +127,13 @@ def get_master_data() -> pd.DataFrame:
     if not tenders.empty:
         extra_cols = [c for c in ["ocid", "title", "description", "release_date", "status", "cpv_description"] if c in tenders.columns]
         df = df.merge(tenders[extra_cols], on="ocid", how="left")
+
+    # Merge competition-expectation model signals
+    if not competition.empty:
+        comp_cols = [c for c in [
+            "ocid", "pred_prob_single_bidder", "competition_residual",
+            "unexpectedly_uncompetitive",
+        ] if c in competition.columns]
+        df = df.merge(competition[comp_cols], on="ocid", how="left")
 
     return df

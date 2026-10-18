@@ -22,6 +22,7 @@ try:
     from app.components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
     )
 except ModuleNotFoundError:
     from data_loader import (
@@ -31,11 +32,13 @@ except ModuleNotFoundError:
     from components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
     )
 
 st.set_page_config(
     page_title="Methodology & Model Card · Red-Flag Engine",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 inject_custom_css()
@@ -43,6 +46,8 @@ inject_custom_css()
 st.markdown('<div class="section-eyebrow">ETHICAL FRAMEWORK & EMPIRICAL VALIDATION</div>', unsafe_allow_html=True)
 st.title("Methodology, Validation & Responsible Use")
 st.markdown("Formal documentation of statistical architecture, empirical validation tests, and ethical guardrails.")
+
+render_top_navigation("Methodology")
 
 render_disclaimer_banner()
 

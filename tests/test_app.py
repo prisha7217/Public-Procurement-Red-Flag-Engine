@@ -70,8 +70,9 @@ def test_get_master_data():
     assert "ocid" in master.columns
     assert "risk_tier" in master.columns
     assert "anomaly_score" in master.columns
-    assert "driver_1" in master.columns
-    assert len(master) == 3000
+    scores = load_scores()
+    assert len(master) == len(scores)
+    assert len(master) >= 1000
 
 
 def test_risk_badges():

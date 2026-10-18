@@ -24,6 +24,7 @@ try:
     from app.components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
         FEATURE_FRIENDLY_NAMES,
         RISK_COLORS,
     )
@@ -36,6 +37,7 @@ except ModuleNotFoundError:
     from components.risk_badge import (
         inject_custom_css,
         render_disclaimer_banner,
+        render_top_navigation,
         FEATURE_FRIENDLY_NAMES,
         RISK_COLORS,
     )
@@ -43,6 +45,7 @@ except ModuleNotFoundError:
 st.set_page_config(
     page_title="Contract Explorer · Red-Flag Engine",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 inject_custom_css()
@@ -50,6 +53,8 @@ inject_custom_css()
 st.markdown('<div class="section-eyebrow">CONTRACT AUDIT & ATTRIBUTION</div>', unsafe_allow_html=True)
 st.title("Contract Explorer & Explainability")
 st.markdown("Search, filter, and audit individual contracts with peer-normalized indicators and SHAP driver attributions.")
+
+render_top_navigation("Contract Explorer")
 
 render_disclaimer_banner()
 
@@ -79,6 +84,22 @@ with f_col3:
 with f_col4:
     anomaly_filter = st.selectbox("Anomaly Classification", options=["All", "Ensemble Outliers Only", "Normal Only"], index=0)
 
+with st.expander("Competition Filter", expanded=False):
+    comp_col1, comp_col2 = st.columns(2)
+    with comp_col1:
+        comp_filter = st.selectbox(
+            "Competition Signal",
+            options=["All", "Unexpectedly Uncompetitive Only", "Expected Outcome Only"],
+            index=0,
+        )
+    with comp_col2:
+        min_residual = st.slider(
+            "Minimum Competition Residual",
+            min_value=-1.0, max_value=1.0, value=-1.0, step=0.05,
+            help="Residual = actual_single_bidder - model_predicted_prob. "
+                 "Higher = more 'surprising' absence of competition.",
+        )
+
 # Apply filters
 filtered_df = df.copy()
 
@@ -100,6 +121,13 @@ if anomaly_filter == "Ensemble Outliers Only" and "anomaly_flag" in filtered_df.
 elif anomaly_filter == "Normal Only" and "anomaly_flag" in filtered_df.columns:
     filtered_df = filtered_df[filtered_df["anomaly_flag"] == False]
 
+if "competition_residual" in filtered_df.columns:
+    if comp_filter == "Unexpectedly Uncompetitive Only":
+        filtered_df = filtered_df[filtered_df["unexpectedly_uncompetitive"].astype(bool) == True]
+    elif comp_filter == "Expected Outcome Only":
+        filtered_df = filtered_df[filtered_df["unexpectedly_uncompetitive"].astype(bool) == False]
+    filtered_df = filtered_df[filtered_df["competition_residual"].fillna(-1.0) >= min_residual]
+
 st.caption(f"Showing {len(filtered_df):,} matching contracts of {len(df):,} total records")
 
 # Display filtered table
@@ -115,6 +143,10 @@ if "anomaly_score" in filtered_df.columns:
     display_cols.append("anomaly_score")
 if "anomaly_flag" in filtered_df.columns:
     display_cols.append("anomaly_flag")
+if "competition_residual" in filtered_df.columns:
+    display_cols.append("competition_residual")
+if "unexpectedly_uncompetitive" in filtered_df.columns:
+    display_cols.append("unexpectedly_uncompetitive")
 if "driver_1" in filtered_df.columns:
     display_cols.append("driver_1")
 
@@ -125,6 +157,14 @@ if "anomaly_score" in preview_df.columns:
     preview_df["anomaly_score"] = preview_df["anomaly_score"].apply(lambda v: f"{v:.3f}" if pd.notnull(v) else "—")
 if "anomaly_flag" in preview_df.columns:
     preview_df["anomaly_flag"] = preview_df["anomaly_flag"].apply(lambda f: "OUTLIER" if f else "NORMAL")
+if "competition_residual" in preview_df.columns:
+    preview_df["competition_residual"] = preview_df["competition_residual"].apply(
+        lambda v: f"{v:+.3f}" if pd.notnull(v) else "—"
+    )
+if "unexpectedly_uncompetitive" in preview_df.columns:
+    preview_df["unexpectedly_uncompetitive"] = preview_df["unexpectedly_uncompetitive"].apply(
+        lambda v: "FLAGGED" if v else "—"
+    )
 
 st.dataframe(
     preview_df.rename(
@@ -137,6 +177,8 @@ st.dataframe(
             "procurement_method": "Procedure",
             "anomaly_score": "Anomaly Score",
             "anomaly_flag": "Anomaly Status",
+            "competition_residual": "Competition Residual",
+            "unexpectedly_uncompetitive": "Uncompetitive Flag",
             "driver_1": "Primary SHAP Driver",
         }
     ),
@@ -162,8 +204,8 @@ selected_ocid = st.selectbox(
 
 contract = df[df["ocid"] == selected_ocid].iloc[0]
 
-# Metadata header cards
-c1, c2, c3, c4 = st.columns(4)
+# Metadata header cards — 5 columns: OCID | Value | Risk | Anomaly | Competition
+c1, c2, c3, c4, c5 = st.columns(5)
 with c1:
     st.markdown(
         f"""
@@ -218,10 +260,33 @@ with c4:
         """,
         unsafe_allow_html=True,
     )
+with c5:
+    comp_flag  = bool(contract.get('unexpectedly_uncompetitive', False))
+    comp_resid = contract.get('competition_residual', None)
+    comp_prob  = contract.get('pred_prob_single_bidder', None)
+    comp_label = "FLAGGED" if comp_flag else "EXPECTED"
+    comp_color = "#DC2626" if comp_flag else "#16A34A"
+    resid_str  = f"{comp_resid:+.3f}" if comp_resid is not None and pd.notnull(comp_resid) else "N/A"
+    prob_str   = f"{comp_prob:.0%}" if comp_prob is not None and pd.notnull(comp_prob) else "N/A"
+    st.markdown(
+        f"""
+        <div class="metric-card">
+            <div class="metric-label">Competition Signal</div>
+            <div style="font-size: 1.45rem; font-weight: 700; color: {comp_color};">{comp_label}</div>
+            <div class="metric-sub">Predicted prob: {prob_str} | Residual: {resid_str}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
 
 st.markdown("<br>", unsafe_allow_html=True)
 
-tab_indicators, tab_shap = st.tabs(["Peer-Normalized Indicators", "SHAP Feature Attribution"])
+tab_indicators, tab_shap, tab_competition = st.tabs([
+    "Peer-Normalized Indicators",
+    "SHAP Feature Attribution",
+    "Competition Signal",
+])
 
 # Tab 1: Indicators
 with tab_indicators:
@@ -349,3 +414,135 @@ with tab_shap:
         )
     else:
         st.info("SHAP values not available for this record.")
+
+# Tab 3: Competition Signal
+with tab_competition:
+    st.markdown("#### Competition-Expectation Model")
+    st.caption(
+        "Pre-outcome LightGBM model predicts single-bid probability from structural features. "
+        "The residual measures how much more (or less) uncompetitive the outcome was than expected."
+    )
+
+    comp_prob  = contract.get('pred_prob_single_bidder', None)
+    comp_resid = contract.get('competition_residual', None)
+    comp_flag  = bool(contract.get('unexpectedly_uncompetitive', False))
+
+    if comp_prob is None or pd.isnull(comp_prob):
+        st.info("Competition model scores not yet available — run `pipeline/models/competition.py` first.")
+    else:
+        g1, g2, g3 = st.columns(3)
+
+        with g1:
+            # Gauge: predicted probability
+            fig_gauge = go.Figure(go.Indicator(
+                mode="gauge+number",
+                value=float(comp_prob) * 100,
+                number={"suffix": "%", "font": {"size": 28, "family": "Plus Jakarta Sans"}},
+                title={"text": "Predicted Single-Bid Probability", "font": {"size": 13}},
+                gauge={
+                    "axis": {"range": [0, 100], "tickwidth": 1},
+                    "bar": {"color": "#2563EB"},
+                    "steps": [
+                        {"range": [0, 40],  "color": "rgba(22,163,74,0.15)"},
+                        {"range": [40, 70], "color": "rgba(202,138,4,0.15)"},
+                        {"range": [70, 100], "color": "rgba(220,38,38,0.15)"},
+                    ],
+                    "threshold": {
+                        "line": {"color": "#DC2626", "width": 2},
+                        "thickness": 0.8,
+                        "value": float(comp_prob) * 100,
+                    },
+                },
+            ))
+            fig_gauge.update_layout(
+                height=220,
+                margin=dict(l=20, r=20, t=40, b=10),
+                paper_bgcolor="rgba(0,0,0,0)",
+                font=dict(family="Plus Jakarta Sans, sans-serif"),
+            )
+            st.plotly_chart(fig_gauge, use_container_width=True)
+
+        with g2:
+            # Residual bar
+            resid_val = float(comp_resid)
+            resid_color = "#DC2626" if resid_val > 0 else "#2563EB"
+            fig_resid = go.Figure(go.Bar(
+                x=[resid_val],
+                y=["Residual"],
+                orientation="h",
+                marker_color=resid_color,
+                text=[f"{resid_val:+.3f}"],
+                textposition="outside",
+            ))
+            fig_resid.update_layout(
+                title={"text": "Competition Residual", "font": {"size": 13}},
+                height=220,
+                margin=dict(l=20, r=60, t=40, b=10),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                xaxis=dict(range=[-1.05, 1.05], gridcolor="rgba(148,163,184,0.2)", zeroline=True, zerolinecolor="#94A3B8"),
+                font=dict(family="Plus Jakarta Sans, sans-serif"),
+            )
+            st.plotly_chart(fig_resid, use_container_width=True)
+
+        with g3:
+            # Interpretation card
+            if comp_flag:
+                interp_color  = "#DC2626"
+                interp_title  = "Unexpectedly Uncompetitive"
+                interp_body   = (
+                    f"This tender attracted only one bidder despite the model predicting "
+                    f"a {comp_prob:.0%} single-bid probability based on its structural "
+                    f"characteristics. The positive residual ({comp_resid:+.3f}) indicates "
+                    f"the outcome was more uncompetitive than the market baseline predicts. "
+                    f"This is an independent signal that reinforces any composite risk flag."
+                )
+            elif comp_prob is not None and comp_prob < 0.5:
+                interp_color  = "#16A34A"
+                interp_title  = "Expected Competitive Outcome"
+                interp_body   = (
+                    f"The model predicted a {comp_prob:.0%} probability of single-bidding. "
+                    f"The actual outcome aligns with structural expectations for tenders in "
+                    f"this sector and value band. No unexpectedness signal."
+                )
+            else:
+                interp_color  = "#CA8A04"
+                interp_title  = "Structurally High Single-Bid Risk"
+                interp_body   = (
+                    f"The model predicted a {comp_prob:.0%} probability of single-bidding, "
+                    f"reflecting the sector's structural tendency for limited competition. "
+                    f"The actual single-bidder outcome is therefore less surprising and "
+                    f"should be interpreted in that context."
+                )
+
+            st.markdown(
+                f"""
+                <div style="
+                    background: var(--secondary-background-color, rgba(255,255,255,0.05));
+                    border-left: 4px solid {interp_color};
+                    border-radius: 0 8px 8px 0;
+                    padding: 1rem 1.2rem;
+                    height: 195px;
+                    overflow-y: auto;
+                ">
+                    <div style="font-weight: 700; color: {interp_color}; font-size: 0.95rem; margin-bottom: 0.5rem;"
+                    >{interp_title}</div>
+                    <div style="font-size: 0.85rem; color: var(--text-color, #F8FAFC); line-height: 1.55;"
+                    >{interp_body}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("""
+        <div style="margin-top: 1rem; padding: 0.75rem 1rem;
+             background: rgba(37,99,235,0.08); border: 1px solid rgba(37,99,235,0.2);
+             border-radius: 6px; font-size: 0.82rem; color: var(--text-color, #E2E8F0);">
+            <strong>Methodological note:</strong> The competition model uses ONLY pre-outcome features
+            (procedure type, CPV sector, value band, log contract value, submission window,
+            buyer historical rate, peer group depth). <code>numberOfTenderers</code> is strictly excluded.
+            On the current single-month dataset a stratified random split is used; temporal splitting
+            activates automatically once multi-year data is available.
+        </div>
+        """, unsafe_allow_html=True)
+

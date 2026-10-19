@@ -17,35 +17,46 @@
 | Splitting strategy | `StratifiedShuffleSplit` (buyers shared across train/test) | **`GroupKFold(n_splits=5)` by `buyer_id`** |
 | Evaluation | Single holdout | **Out-of-fold (OOF) across all folds** |
 
-## OOF Evaluation Metrics
+## Feature Ablation: Incremental Lift Over Method-Only Baseline (Fix 9)
+
+| Model Configuration | Features Used | OOF ROC-AUC | OOF PR-AUC (vs Null) | Brier Score | Brier Skill Score |
+|---|---|---|---|---|---|
+| **Null Baseline** | None (constant prevalence 0.3225) | 0.5000 | 0.3225 (baseline) | 0.2185 | 0.0000 |
+| **Method-Only Baseline** | Procedure type dummies only | 0.4656 | 0.3059 (-0.0165) | 0.2189 | -0.0019 |
+| **Full Structural Model** | Method + Value + Sector + Window + Market Depth | 0.6264 | 0.4104 (+0.0879) | 0.2143 | +0.0191 |
+
+- **Incremental AUC gain beyond procedure method:** +0.1608
+- **Incremental PR-AUC gain beyond procedure method:** +0.1044
+
+## OOF Evaluation Metrics (Full Model)
 
 | Metric | Value | Notes |
 |--------|-------|-------|
-| **OOF ROC-AUC** | 0.9573 | Area under ROC curve on out-of-fold predictions |
-| **OOF PR-AUC** | 0.9950 | Precision-Recall AUC (informative under class imbalance) |
-| **OOF Brier Score** | 0.0438 | Lower is better; calibration quality |
-| **Null Brier Baseline** | 0.0675 | Brier score of constant base-rate predictor: p(1-p) |
-| **Brier Skill Score** | 0.3517 | 1 - (Brier / Brier_null); positive = better than baseline |
-| Base Rate (single-bidder) | 0.9272 | Fraction of positive labels in dataset |
+| **OOF ROC-AUC** | 0.6264 | Area under ROC curve on out-of-fold predictions |
+| **OOF PR-AUC** | 0.4104 | Precision-Recall AUC (informative under class imbalance) |
+| **OOF Brier Score** | 0.2143 | Lower is better; calibration quality |
+| **Null Brier Baseline** | 0.2185 | Brier score of constant base-rate predictor: p(1-p) |
+| **Brier Skill Score** | 0.0191 | 1 - (Brier / Brier_null); positive = better than baseline |
+| Base Rate (single-bidder) | 0.3225 | Fraction of positive labels in dataset |
 
 ## Per-Fold AUC Stability
 
 | Fold | AUC-ROC |
 |------|---------|
-| 1 | 0.9539 |
-| 2 | 0.9801 |
-| 3 | 0.9738 |
-| 4 | 0.9325 |
-| 5 | 0.9780 |
+| 1 | 0.6192 |
+| 2 | 0.6900 |
+| 3 | 0.5829 |
+| 4 | 0.6547 |
+| 5 | 0.6980 |
 
-**Fold AUC mean:** 0.9637  
-**Fold AUC std:** 0.0181
+**Fold AUC mean:** 0.6490  
+**Fold AUC std:** 0.0433
 
 ## Label-Shuffle Sanity Check
 
 | Test | AUC | Expected | Pass? |
 |------|-----|----------|-------|
-| Shuffled-label GroupKFold | 0.5207 | ≈ 0.50 | ✅ PASS |
+| Shuffled-label GroupKFold | 0.4908 | ≈ 0.50 | ✅ PASS |
 
 > A shuffled-label AUC significantly above 0.50 indicates residual leakage.
 > The model should not be able to learn from randomly permuted targets.
@@ -54,25 +65,30 @@
 
 | Rank | Feature | Mean |SHAP| |
 |------|---------|-------------|
-| 1 | `method_limited` | 1.3564 |
-| 2 | `log_value_eur` | 0.8683 |
-| 3 | `peer_group_n` | 0.2968 |
-| 4 | `window_is_null` | 0.1530 |
-| 5 | `sector_3` | 0.0765 |
-| 6 | `sector_4` | 0.0738 |
-| 7 | `sector_6` | 0.0718 |
-| 8 | `sector_1` | 0.0667 |
+| 1 | `log_value_eur` | 1.0548 |
+| 2 | `tender_window_log` | 0.4245 |
+| 3 | `peer_group_n` | 0.2753 |
+| 4 | `sector_4` | 0.2744 |
+| 5 | `sector_0` | 0.1486 |
+| 6 | `sector_3` | 0.1188 |
+| 7 | `peer_group_level` | 0.1178 |
+| 8 | `sector_1` | 0.0922 |
 
 ## Residual Flagging
 
-- **Residual threshold:** `0.4`
-- **Unexpectedly uncompetitive:** 125 / 10,000 contracts (1.2%)
+- **Residual threshold:** `0.6` (Fix 11 — raised from 0.40 to isolate genuinely surprising single-bid outcomes)
+- **Unexpectedly uncompetitive:** 249 / 1,011 contracts (24.6%)
 
 A high positive residual (actual=1, pred_prob low) indicates the model
 expected competitive bidding based on structural characteristics, but
-the tender attracted only one bidder. This signal is independent of the
-composite indicator score.
+the tender attracted only one bidder. Rather than an independent validation
+signal (single-bidding is also a composite indicator), this acts as a context-aware
+filter isolating surprising single-bid outcomes.
 
-> **Interpretation note:** The count of unexpectedly uncompetitive contracts
-> reflects leak-free out-of-fold model residuals. The previous figure (143)
-> was produced by a model with target leakage and should be disregarded.
+> **Threshold rationale (Fix 11):** With a 32.2% single-bidder base rate among
+> competitive tenders, the model typically predicts p̂ ≈ 0.25 for most contracts.
+> When a single bid occurs, the residual is 1.0 − 0.25 = 0.75. The old threshold
+> of 0.40 therefore flagged nearly every single-bid contract (≈94%), defeating the
+> purpose of the expectation filter. A threshold of 0.60 isolates contracts where the
+> model predicted p̂ ≤ 0.40 — i.e., it strongly anticipated multiple bids — making
+> the candidate list genuinely anomalous rather than tautological.

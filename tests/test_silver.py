@@ -651,3 +651,27 @@ class TestDeduplicateHelpers:
         assert bool(r1_row["is_duplicate"].iloc[0]) is True
         assert bool(r2_row["is_duplicate"].iloc[0]) is False
         assert stats["releases_duplicate"] == 1
+
+
+class TestEntityAccuracyAudit:
+    """Fix 14: Unit tests for entity resolution accuracy audit."""
+
+    def test_normalize_ccl_name_clean(self):
+        from pipeline.resolve.audit_entity_accuracy import normalize_ccl_name
+        assert normalize_ccl_name("ТОВ «Альфа-Плюс»") == "тов альфа плюс"
+        assert normalize_ccl_name(None) == ""
+        assert normalize_ccl_name("   ") == ""
+
+    def test_audit_execution(self, tmp_path):
+        from pipeline.resolve.audit_entity_accuracy import run_audit
+        data_dir = ROOT / "data" / "processed"
+        if not (data_dir / "parties_clean.parquet").exists():
+            pytest.skip("parties_clean.parquet not found")
+        # Run audit with tmp docs directory so it doesn't overwrite real docs during unit tests
+        res = run_audit(data_dir=data_dir, docs_dir=tmp_path)
+        assert "n_unique_ids" in res
+        assert "n_1_to_many" in res
+        assert "n_unique_names" in res
+        assert "n_many_to_1" in res
+        assert 0.0 <= res["fuzzy_precision"] <= 1.0
+

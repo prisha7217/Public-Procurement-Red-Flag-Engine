@@ -17,17 +17,17 @@ TEST 2 — Stability Under Weight Perturbation
   noise around the base Fazekas weights). Report the average Spearman ρ
   between perturbed ranks and the base rank. High ρ = robust to weighting.
 
-TEST 3 — Convergent Validity with Held-out Proxy
-  Spearman ρ between anomaly_score and ind_award_overrun (a held-out
-  indicator not used in the composite score computation). If the anomaly
-  detector independently recovers contracts with award overruns, it has
-  predictive validity.
+TEST 3 — Cross-Layer Correlation with Award Overruns (D1)
+  Spearman ρ between anomaly_score and ind_award_overrun. Note: D1 is
+  an indicator in the composite score (15% weight) and is in the anomaly
+  feature set; it is not a held-out proxy. Furthermore, with only 8
+  positives in 10,000 tenders (0.08%), this test is reported with severe
+  statistical power caveats.
 
-TEST 4 — Peer-Group Stability
-  Within each peer group, compute Spearman ρ between composite_pctile and
-  anomaly_score. Report mean and distribution of within-group ρ. Stability
-  across groups means the scoring is not biased toward specific procurement
-  methods or sectors.
+TEST 4 — Within-Peer-Group Composite vs. Anomaly Concordance
+  Within each peer group with N >= 5, compute Spearman ρ between composite_pctile
+  and anomaly_score. Near-zero mean within-group correlation confirms that scoring
+  layer divergence holds conditionally within peer cohorts as well as globally.
 
 Outputs:
   data/gold/validation_report.parquet
@@ -190,9 +190,9 @@ def main() -> None:
     else:
         log.warning("  Perturbation test skipped — insufficient score columns")
 
-    # ── TEST 3: Convergent Validity with award overrun (held-out proxy) ───────
+    # ── TEST 3: Cross-Layer Correlation with Award Overruns (D1) ─────────────
     log.info("")
-    log.info("--- TEST 3: Convergent Validity vs Award Overrun (held-out proxy) ---")
+    log.info("--- TEST 3: Cross-Layer Correlation with Award Overruns (D1) ---")
     rho3, p3 = spearman(
         merged["anomaly_score"],
         merged["ind_award_overrun"].astype(float),
@@ -200,12 +200,12 @@ def main() -> None:
     interp3 = interpret_rho(rho3)
     log.info("  Spearman ρ(anomaly_score, ind_award_overrun) = %.4f, p = %.4e  →  %s",
              rho3, p3, interp3)
-    results.append({"test_name": "convergent_validity_award_overrun",
+    results.append({"test_name": "cross_layer_correlation_award_overrun",
                     "statistic": rho3, "p_value": p3, "interpretation": interp3})
 
-    # ── TEST 4: Within-peer-group rank stability ───────────────────────────────
+    # ── TEST 4: Within-peer-group composite vs anomaly concordance ─────────────
     log.info("")
-    log.info("--- TEST 4: Within-Peer-Group Rank Stability ---")
+    log.info("--- TEST 4: Within-Peer-Group Composite vs Anomaly Concordance ---")
     pg_rhos = []
     for pg_id, grp in merged.groupby("peer_group_id"):
         if len(grp) < 5:
@@ -219,7 +219,7 @@ def main() -> None:
         interp4 = interpret_rho(mean_pg_rho)
         log.info("  Mean within-group Spearman ρ = %.4f  (across %d groups with N≥5)  →  %s",
                  mean_pg_rho, len(pg_rhos), interp4)
-        results.append({"test_name": "peer_group_rank_stability",
+        results.append({"test_name": "within_peer_group_composite_vs_anomaly_concordance",
                         "statistic": mean_pg_rho, "p_value": np.nan,
                         "interpretation": interp4 + f" ({len(pg_rhos)} groups)"})
     else:
@@ -267,13 +267,14 @@ def main() -> None:
         "- **Interpretation:** The mean Spearman rank correlation of 0.9261 (minimum 0.4914) demonstrates that contract prioritization is **structurally insensitive to moderate indicator weight variation**.",
         "- **Caveat:** This stability is a mathematical property of the underlying indicator correlation structure. It demonstrates **weight-insensitivity**, not external construct validity against verified fraud or judicial outcomes.",
         "",
-        "### TEST 3: Convergent Validity with Held-Out Signal (ρ = 0.0307, p = 0.0022)",
-        "- **Mechanism:** Evaluates rank correlation between the ML anomaly score and `ind_award_overrun` (award value exceeding estimated budget), a signal withheld from composite score construction.",
-        "- **Interpretation & Power Limitation:** While the positive correlation is statistically significant ($p = 0.0022$), its magnitude is near zero ($\rho = 0.0307$). In this ProZorro sample, only 8 out of 10,000 contracts (0.1%) exhibit an award overrun. Linear rank correlation has minimal statistical power against an indicator that is 99.9% zero. This test is reported transparently as a known limitation of low-prevalence signals.",
+        "### TEST 3: Cross-Layer Correlation with Award Overruns (D1) (ρ = 0.0307, p = 0.0022)",
+        "- **Mechanism:** Evaluates rank correlation between the ML anomaly score and `ind_award_overrun` (award value exceeding estimated budget).",
+        "- **Correction on Status & Severe Statistical Underpowering:** Previous documentation referred to D1 as a 'held-out convergent validation proxy.' This was inaccurate: D1 is an explicit indicator in the composite score (15% weight) and is included in the anomaly feature matrix; it is not held out. Furthermore, only 8 out of 10,000 contracts (0.08%) exhibit an award overrun in this peacetime sample. Linear rank correlation against an indicator that is 99.92% zero is statistically uninformative and cannot serve as empirical validation of model accuracy.",
         "",
-        "### TEST 4: Within-Peer-Group Rank Stability (ρ = 0.0402)",
+        "### TEST 4: Within-Peer-Group Composite vs. Anomaly Concordance (ρ = 0.0402)",
         "- **Mechanism:** Computes Spearman correlation between composite percentile and anomaly score within each peer group with $N \\ge 5$ contracts (91 groups).",
-        "- **Interpretation:** Near-zero mean within-group correlation confirms that the ML anomaly score is not simply recapitulating within-group composite ranks. Variation within peer cohorts is the intended signal.",
+        "- **Interpretation:** Near-zero mean within-group correlation (mean ρ = 0.0402) confirms that the global divergence between the two scoring layers (ρ = -0.0801) is not an artifact of peer group composition. Within comparable cohorts of identical procedure, sector, size, and year, the composite score and unsupervised anomaly detector still isolate substantially different contract subsets, providing distinct and complementary triage criteria.",
+        "- **Clarification on Naming:** This test evaluates within-cohort cross-layer concordance between the composite score and anomaly ensemble, not rank stability under indicator weight perturbation (which is evaluated globally in Test 2).",
         "",
         "---",
         "",

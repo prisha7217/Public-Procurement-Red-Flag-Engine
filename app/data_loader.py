@@ -168,6 +168,8 @@ def get_master_data() -> pd.DataFrame:
             "unexpectedly_uncompetitive",
         ] if c in competition.columns]
         df = df.merge(competition[comp_cols], on="ocid", how="left")
+        if "unexpectedly_uncompetitive" in df.columns:
+            df["unexpectedly_uncompetitive"] = df["unexpectedly_uncompetitive"].fillna(False).astype(bool)
 
     # ── Privacy: mask 10-digit IPN numbers before any UI exposure ───────────────
     # If awards-derived supplier_ids ever get merged into the master frame,

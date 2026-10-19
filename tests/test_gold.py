@@ -425,3 +425,17 @@ class TestHelperFunctions:
         result = bunching_test(values, threshold=100_000, bandwidth=10_000, is_placebo=True)
         assert not result["significant"]
         assert result["is_placebo"]
+
+    def test_bunching_two_sided_p_value_negative_z(self):
+        """Fix 13: verify two-sided p-value is computed when z_stat < 0 (not masked to 1.0)."""
+        from pipeline.indicators.threshold_bunching import bunching_test
+        # 5 contracts below, 25 above -> deficit below threshold -> negative z_stat
+        values = pd.Series(
+            [95_000 + i * 100 for i in range(5)] +
+            [101_000 + i * 100 for i in range(25)]
+        )
+        result = bunching_test(values, threshold=100_000, bandwidth=10_000, is_placebo=True)
+        assert result["z_stat"] is not None and result["z_stat"] < 0
+        assert 0.0 < result["p_value"] < 1.0, f"Expected 0 < p < 1, got {result['p_value']}"
+        assert not result["significant"]
+

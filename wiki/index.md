@@ -88,4 +88,5 @@ See [[log]] for the chronological record of all wiki operations.
 
 ---
 
-*Last updated: 2026-10-18 | Dataset: 10,000 tenders (ProZorro June 2021) | Concepts written: 13 | Questions answered: 4 | Data audits: 1 | Tests passing: 213/213*
+*Last updated: 2026-10-19 | Dataset: 10,000 tenders (ProZorro June 2021) | Concepts written: 13 | Questions answered: 4 | Data audits: 1 | Tests passing: 218/218*
+

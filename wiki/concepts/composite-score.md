@@ -29,8 +29,9 @@ Following the conceptual framework of the empirical procurement literature (Faze
 | `score_repeat_winner` | 0.10 | Persistent bilateral buyer-supplier relationships |
 
 ### 2. Handling Missing Indicators
-When indicator values are missing (e.g. `score_short_window` is NaN on direct awards because no bidding period exists), weights are dynamically renormalized across available indicators:
+When indicator values are missing (e.g. `score_short_window` is NaN on direct awards because no bidding period exists; or `score_supplier_hhi` is NaN for the 3,541 buyers [87.2%] with $<5$ tenders, leaving concentration active for 519 buyers [12.8%] covering 4,079 contracts [40.8%]; Fix 15), weights are dynamically renormalized across available indicators:
 $$C_{\text{raw}} = \frac{\sum_{j \in \text{Observed}} w_j s_j}{\sum_{j \in \text{Observed}} w_j}$$
+
 
 ### 3. Percentile Ranking & Risk Tier Calibration
 To avoid arbitrary absolute score cutoffs, the engine converts $C_{\text{raw}}$ to an empirical cumulative distribution percentile ($C_{\text{pctile}} \in [0, 1]$) across the dataset:

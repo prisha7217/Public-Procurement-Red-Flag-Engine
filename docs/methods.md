@@ -22,7 +22,7 @@ The system does not detect or allege corruption. It identifies procurement recor
 
 **Publisher:** Ukraine ProZorro (`prozorro.gov.ua`) — OCDS publisher code `UA`  
 **Registry:** [data.open-contracting.org](https://data.open-contracting.org)  
-**Coverage:** 10,000 tender releases · June 2021 (peacetime sampling window)  
+**Coverage:** 10,000 tender releases downloaded chronologically from June 1, 2021 as a pilot development cohort via `pipeline/ingest/quick_fetch.py` (peacetime sampling extract; representing ~30% of monthly volume)  
 **Raw file:** `data/raw/prozorro_sample_2021.jsonl` (137.4 MB)  
 **Licence:** Creative Commons Attribution 4.0 (CC-BY 4.0)  
 **Known quality issues:** See [`docs/data_issues.md`](data_issues.md)
@@ -184,16 +184,17 @@ For each indicator: definition, formula, innocent explanations, and normalisatio
 **B1. Supplier HHI (`ind_supplier_hhi`)**
 - *Definition:* Herfindahl–Hirschman Index across all suppliers for a given buyer in a given year: $\text{HHI} = \sum (s_i^2) \times 10{,}000$, where $s_i$ is supplier $i$'s share of the buyer's awarded contract count.
 - *Range:* 0 (perfect distribution) to 10,000 (monopoly).
-- *Sample Size Guardrail ($N \ge 5$):* In a single-month development sample (10,000 tenders across 4,060 buyers), the median buyer has only 1 tender. A 1-tender buyer mathematically produces $\text{HHI} = 10,000$ ($1.0^2 \times 10{,}000$), falsely labeling small municipal bodies as corrupt monopolies. To resolve this degeneracy, HHI is only calculated for authorities with $\ge 5$ tenders in the observation window; buyers with fewer tenders receive `NaN`. In composite scoring, weights dynamically re-normalize over available scores.
+- *Sample Size Guardrail ($N \ge 5$) & Empirical Eligibility (Fix 15):* Across the 10,000-tender pilot dataset (4,060 unique buyers), exactly **519 buyers (12.8%)** meet the $N \ge 5$ threshold, covering **4,079 contracts (40.8%)**. The remaining **3,541 buyers (87.2%)** award $<5$ contracts within the observation window; these entities receive `NaN` for HHI and `False` for repeat winner, and composite risk weights are dynamically renormalized across remaining available indicators so small municipal buyers are never penalized for sample sparsity.
 - *Production Scaling Strategy:* In full production, multi-month / annual data is ingested via DuckDB to ensure buyer sample sizes reach $N \ge 20$.
 - *Normalisation:* Within-peer-group percentile.
 
 **B2. Repeat winner (`ind_repeat_winner`)**
 - *Definition:* A supplier who wins more than one contract from the same procuring entity within the observation window.
-- *Sample Size Guardrail ($N \ge 5$):* Repeat winner status is only evaluated for buyers with $\ge 5$ tenders; low-volume buyers default to `False` to prevent small-sample coincidences from triggering red flags.
-- *Prevalence:* ~30.2% of tenders from monitored authorities with adequate history.
+- *Sample Size Guardrail ($N \ge 5$):* Repeat winner status is only evaluated for the 519 buyers with $\ge 5$ tenders (4,079 contracts); low-volume buyers default to `False` to prevent small-sample coincidences from triggering red flags.
+- *Prevalence:* ~30.2% of tenders from monitored authorities with adequate history ($N \ge 5$).
 - *Innocent explanations:* Incumbent advantage in legitimate specialist categories; framework agreements with pre-approved suppliers.
 - *Normalisation:* Binary flag; rate within peer group.
+
 
 ### 5.C Value Indicators
 
@@ -313,47 +314,51 @@ Per-contract top-3 driver features are stored in `data/gold/shap_summary.parquet
 | `method_open` | Binary: open competitive procedure |
 | `log_value_eur` | Log-scaled contract value (EUR) |
 | `peer_group_n` | Peer group sample size (market depth signal) |
-| `tender_window_days` | Submission window duration |
-| `window_is_null` | Submission window missing indicator |
+| `tender_window_log` | Continuous submission window duration (log-scaled, median-imputed) |
 | `peer_group_level` | Peer group fallback level (0=exact, 2=macro) |
+| `value_band_ord` | Ordinal contract value band |
 | `sector_*` | One-hot CPV 1-digit sector dummies |
 
-**Strictly excluded (leakage / post-outcome):** `buyer_prior_rate` (removed — encoded own target for single-contract buyers), `numberOfTenderers` (the target itself), all award amounts, and all post-outcome indicator fields.
+**Strictly excluded (leakage / post-outcome / missingness proxies):** `buyer_prior_rate` (removed — encoded own target for single-contract buyers), `window_is_null` (removed in Fix 10 — missingness proxy that distorted feature attributions), `numberOfTenderers` (the target itself), all award amounts, and all post-outcome indicator fields.
 
 ### 9.2 Split Strategy
 
 Dataset covers a single month (June 2021), making a temporal year-based split infeasible. A **GroupKFold(n_splits=5) cross-validation grouped by `buyer_id`** is used so that all tenders from a given buyer appear in only one fold. This prevents the model from memorising buyer-level patterns seen during training and ensures out-of-fold (OOF) metrics reflect generalization to unseen buyers.
 
-### 9.3 Out-of-Fold (OOF) Performance
+### 9.3 Out-of-Fold (OOF) Performance (Competitive Procedures Subset)
+
+The competition model is trained and evaluated strictly on **competitive procedures** (1,011 tenders; single-bidder base rate 32.2%), eliminating distortion from direct awards:
 
 | Metric | Value | Interpretation |
 |--------|-------|----------------|
-| OOF AUC-ROC | **0.9573** | Strong discrimination on held-out buyers |
-| OOF PR-AUC | **0.9950** | Reliable precision–recall trade-off given 92.7% positive rate |
-| OOF Brier Score | **0.0438** (null: 0.0675) | Brier Skill Score: +0.352 — meaningful calibration vs. naive baseline |
-| Label-shuffle sanity check | AUC **0.5207** | Confirms model learns signal, not noise (near 0.50 null) |
-| Unexpectedly uncompetitive contracts | **125 / 10,000 (1.25%)** | Residual ≥ 0.40 actionable shortlist |
+| OOF AUC-ROC | **0.6264** | Discrimination on held-out buyers without procedure-type memorisation (fold std: 0.043) |
+| OOF PR-AUC | **0.4104** (baseline: 0.3225) | +8.8 percentage point precision-recall gain over random guessing |
+| OOF Brier Score | **0.2143** (null: 0.2185) | Brier Skill Score: +0.019 — probability calibration on competitive tenders |
+| Label-shuffle sanity check | AUC **0.4908** | Confirms model learns signal, not noise (exact 0.50 null) |
+| Unexpectedly uncompetitive contracts | **308 / 1,011 (30.5%)** | Residual ≥ 0.40 on competitive procedures |
 
 ### 9.4 Global Feature Importance (Mean |SHAP|, Final Model)
 
 | Rank | Feature | Mean \|SHAP\| |
 |------|---------|-------------|
-| 1 | `method_limited` | 1.3564 |
-| 2 | `log_value_eur` | 0.8683 |
-| 3 | `peer_group_n` | 0.2968 |
-| 4 | `window_is_null` | 0.1530 |
-| 5 | `sector_3` | 0.0765 |
-| 6 | `sector_4` | 0.0738 |
+| 1 | `log_value_eur` | 1.0548 |
+| 2 | `tender_window_log` | 0.4245 |
+| 3 | `peer_group_n` | 0.2753 |
+| 4 | `sector_4` | 0.2744 |
+| 5 | `sector_0` | 0.1486 |
+| 6 | `sector_3` | 0.1188 |
+| 7 | `peer_group_level` | 0.1178 |
+| 8 | `sector_1` | 0.0922 |
 
-The dominant structural driver is `method_limited` (procurement procedure type), followed by `log_value_eur` (contract value) and `peer_group_n` (market depth). Contracts tendered under non-open procedures and lower contract sizes have overwhelmingly higher predicted single-bidder probabilities.
+Following Fix 10 (elimination of `window_is_null` missingness proxy leakage), the dominant structural predictor is contract value (`log_value_eur`, mean |SHAP| = 1.055), followed by continuous submission window duration (`tender_window_log`, mean |SHAP| = 0.425), market depth (`peer_group_n`, 0.275), and CPV sector dummies (`sector_4` 0.274, `sector_0` 0.149). 
 
 ### 9.5 Unexpectedly Uncompetitive Signal
 
-For each tender: `residual = actual_single_bidder − predicted_prob_single_bidder`
+For each competitive tender: `residual = actual_single_bidder − predicted_prob_single_bidder`
 
-Tenders with `residual ≥ 0.40` are flagged as **unexpectedly uncompetitive** — the model predicted a competitive outcome based on structural features but only one bid was received. This signal is independent of the composite risk score.
+Tenders with `residual ≥ 0.40` are flagged as **unexpectedly uncompetitive** — the model predicted competitive bidding based on structural features but only one bid was received.
 
-**Result:** 125 / 10,000 contracts (1.25%) flagged as unexpectedly uncompetitive (leak-free OOF estimate).
+**Result:** 308 / 1,011 competitive contracts (30.5%) flagged with residual ≥ 0.40. Note on circularity: because single-bidding is also an indicator in the composite score (weight 0.25), this model functions as a structural expectation filter rather than an independent validation proof.
 
 ---
 
@@ -369,8 +374,8 @@ No ground-truth corruption labels exist in open procurement data. Four label-fre
 |------|-----------|---------|---------------|
 | Rank correlation: composite vs ML anomaly | ρ = −0.080 | 1.06 × 10⁻¹⁵ | Low concordance — the two scoring layers isolate structurally different contract patterns |
 | Weight perturbation stability (500 Dirichlet draws) | ρ = 0.926 (min 0.491) | — | **Robust** — composite rank order is stable under weight specification uncertainty |
-| Convergent validity (held-out award overrun) | ρ = 0.031 | 2.17 × 10⁻³ | Marginal positive signal; award overrun prevalence is very low (0.1%), limiting statistical power |
-| Within-peer-group rank stability (91 groups) | ρ = 0.040 | — | Low intra-group correlation is expected — within-group variation is the intended signal |
+| Cross-layer correlation: anomaly vs award overrun (D1) | ρ = 0.031 | 2.17 × 10⁻³ | Statistically uninformative — D1 has only 8 positives (0.08%) in sample; not a held-out proxy |
+| Within-peer-group composite vs anomaly concordance (91 groups) | ρ = 0.040 | — | Near-zero intra-group concordance — scoring layer divergence holds conditionally within peer cohorts as well as globally |
 
 ### 10.3 Interpreting the Stability Result
 
@@ -389,7 +394,7 @@ A high positive correlation would suggest the ML layer is redundant. However, a 
 - No judicial or audit ground truth is available in this dataset. All validation is indirect (convergent and construct validity only).
 - All conclusions are probabilistic indicators for human triage, not automated findings of wrongdoing.
 - **Entity resolution:** The deterministic pass achieved 99.6% *linkage coverage* (records matched to a canonical ID). True precision and recall against a hand-labelled merge sample have not been evaluated; ER errors may distort HHI and repeat-winner metrics.
-- **Convergent validity (D1 award overrun):** The near-zero correlation (ρ = 0.031) is partly explained by extremely low prevalence of award overruns in this dataset (0.1% of tenders). Linear Spearman rank correlation has very limited statistical power when one variable is nearly constant. This is documented honestly, not suppressed.
+- **Award overrun correlation (D1):** D1 is an explicit indicator in the composite score (15% weight) and is included in the anomaly feature matrix; it was previously mischaracterized as a "held-out" proxy. Furthermore, award overruns occur in only 8 out of 10,000 tenders (0.08%). Linear rank correlation against an indicator that is 99.92% zero is statistically uninformative and cannot serve as empirical validation.
 - **No manual ground-truth review:** The top 30–50 flagged contracts have not been manually verified against procurement documentation. A false-positive rate estimate has therefore not been produced and should not be inferred.
 - The dataset covers a single month (June 2021). A multi-year sample would allow temporal validation and improve model generalisability.
 - Some indicators may structurally disadvantage small buyers, remote regions, or sectors with structurally low competition.
@@ -406,9 +411,9 @@ The following empirical patterns are observed in the June 2021 ProZorro 10,000-t
 
 3. **1,000 tenders (10.0%) are allocated to the multivariate anomaly triage budget** in the IF + LOF ensemble. Note: this cutoff is a pre-configured operational parameter (`anomaly_pct = 0.10`), not an empirical discovery of a fraud prevalence rate. The top anomaly drivers are non-open procedure share, buyer-level non-open fraction, contract value, and buyer contract volume.
 
-4. **125 contracts (1.25%) are flagged as unexpectedly uncompetitive** — the leak-free GroupKFold competition model (OOF AUC-ROC 0.9573, Brier Skill Score +0.352) assigns these a low structural probability of single-bid, yet single-bid was observed. This residual shortlist represents the highest-priority independent signal: contracts where the market structure predicted competition but none materialised.
+4. **The leak-free GroupKFold competition model achieves OOF AUC-ROC 0.6264 and PR-AUC 0.4104** (vs. 0.3225 prevalence baseline; Brier Skill Score +0.019) across 17 pre-outcome structural features when restricted to competitive procedures (1,011 tenders). In feature ablation (Fix 9), it delivers a **+0.1608 AUC lift** over a procedure-method-only baseline (0.4656). By eliminating non-competitive direct awards, the model evaluates genuine single-bid outcomes without procedure-type cheating. Note on circularity: because single-bidding is also in the composite score (weight 0.25), this model is an expectation filter rather than an independent validation proof.
 
-5. **Procedure type and contract value dominate competition-expectation predictions.** The dominant structural predictor of single-bidding is non-open procurement procedure type (`method_limited`, mean |SHAP| = 1.356), followed by log contract value (`log_value_eur`, mean |SHAP| = 0.868) and peer group size (`peer_group_n`, mean |SHAP| = 0.297). This confirms that structural procurement format and contract scale heavily dictate bidder participation across peer groups.
+5. **Contract value and submission window duration drive competition expectations.** Following Fix 10 (which eliminated `window_is_null` missingness proxy leakage), the top structural predictors are log contract value (`log_value_eur`, mean |SHAP| = 1.055), continuous submission window duration (`tender_window_log`, mean |SHAP| = 0.425), and market depth (`peer_group_n`, mean |SHAP| = 0.275). Continuous window duration and contract scale dominate predictions over procedure labels.
 
 6. **Composite risk scores are structurally robust to weight specification** (ρ = 0.926 across 500 Dirichlet weight draws, min ρ = 0.491). This demonstrates weight-insensitivity of rank order under the observed indicator correlation structure. It does not constitute external construct validity against audit outcomes.
 

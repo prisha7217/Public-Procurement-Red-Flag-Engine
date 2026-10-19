@@ -134,7 +134,7 @@ def bunching_test(values: pd.Series | np.ndarray,
         bunching_bins = (bin_centers >= threshold - bandwidth) & (bin_centers < threshold)
         fit_mask = ~((bin_centers >= threshold - bandwidth) & (bin_centers <= threshold + 0.5 * bandwidth))
 
-        if fit_mask.sum() >= 4:
+        if fit_mask.sum() >= 4 and counts[fit_mask].sum() > 0:
             # Standardize for numerical stability in polyfit
             z_fit = (bin_centers[fit_mask] - threshold) / bandwidth
             z_all = (bin_centers - threshold) / bandwidth
@@ -148,13 +148,19 @@ def bunching_test(values: pd.Series | np.ndarray,
         # Small sample fallback (e.g. unit tests with small mock Series)
         c_cf = float(count_above)
 
+    if c_cf <= 0 and count_above > 0:
+        c_cf = float(count_above)
+
     excess_mass = count_below - c_cf
     b = excess_mass / c_cf if c_cf > 0 else 0.0
 
     # Poisson / residual variance approximation for standard error
     se = np.sqrt(c_cf) if c_cf > 0 else 1.0
     z_stat = excess_mass / se
-    p_value = 2.0 * (1.0 - stats.norm.cdf(abs(z_stat))) if z_stat > 0 else 1.0
+    # Fix 13: Two-sided p-value evaluating deviation in either direction: 2 * (1 - Phi(|z|)).
+    # Previously, a negative z (e.g. z = -2.17 at 350k placebo) was masked by an `if z_stat > 0 else 1.0`
+    # clause, returning 1.0000 instead of the true two-sided p-value of 0.0300.
+    p_value = float(2.0 * (1.0 - stats.norm.cdf(abs(z_stat)))) if not np.isnan(z_stat) else np.nan
 
     # Statistical significance:
     # Significant if p < 0.05 AND substantial excess mass (b > 0.30 or ratio > 1.5).

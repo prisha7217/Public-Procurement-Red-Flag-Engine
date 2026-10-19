@@ -143,7 +143,7 @@ with tab_corr:
 
 # Tab 2: Threshold Bunching
 with tab_bunching:
-    st.markdown("#### Statutory Threshold Bunching Analysis (McCrary Discontinuity Test)")
+    st.markdown("#### Statutory Threshold Bunching Analysis (Chetty/Kleven Counterfactual Bunching Estimator)")
     st.markdown(
         """
         Public procurement frameworks establish legal value thresholds above which full open competitive tenders are mandatory. 

@@ -117,7 +117,13 @@ RANDOM_SEED            = 42
 N_SPLITS               = 5    # GroupKFold folds
 MIN_YEARS_FOR_TEMPORAL = 3    # require at least 3 distinct years for temporal split
 MIN_SAMPLES_PER_YEAR   = 100  # require at least 100 tenders per year for temporal bucket
-RESIDUAL_THRESHOLD     = 0.40  # residual above this → unexpectedly_uncompetitive
+# RESIDUAL_THRESHOLD (Fix 11): raised from 0.40 → 0.60 to isolate *genuinely* surprising
+# single-bid outcomes. With a 32.2% base rate, a competitive tender with predicted prob
+# p̂ = 0.25 that attracts only one bid gives residual = 1.0 - 0.25 = 0.75 ≥ 0.40, so the
+# old threshold flagged ~94% of all single-bid contracts (nearly every one). A threshold of
+# 0.60 isolates contracts where the model predicted p̂ ≤ 0.40 (i.e., it strongly expected
+# multiple bids). These are the candidates an investigator would prioritise.
+RESIDUAL_THRESHOLD     = 0.60  # residual ≥ 0.60 → unexpectedly_uncompetitive (Fix 11)
 MIN_BUYER_TENDERS_FOR_OOF = 2  # buyers with only 1 tender can't contribute to OOF val
 
 
@@ -144,6 +150,18 @@ LGBM_PARAMS = {
 
 # ── Feature Engineering ───────────────────────────────────────────────────────
 
+# ── Competitive Procedures Filter (Fix 8) ──────────────────────────────────
+COMPETITIVE_METHODS = {
+    "open",
+    "selective",
+    "belowthreshold",
+    "abovethreshold",
+    "abovethresholdua",
+    "abovethresholdeu",
+    "competitivedialogue",
+    "simplifiedprocurement",
+}
+
 VALUE_BAND_ORDER = {"Micro": 0, "Small": 1, "Medium": 2, "Large": 3, "Major": 4}
 
 
@@ -151,22 +169,34 @@ def build_features(tg: pd.DataFrame, scores: pd.DataFrame) -> tuple[pd.DataFrame
     """
     Merge and engineer pre-outcome features.
 
-    LEAKAGE PREVENTION
-    ------------------
-    buyer_prior_rate has been removed. On a one-month dataset with ~2.5
-    tenders per buyer, it was computed across the full dataset (including
-    each row's own label) before any split. For buyers with a single
-    contract, buyer_prior_rate == target exactly.
-
-    The model now uses only exogenous structural features that could be
-    observed by any participant before the submission deadline.
+    LEAKAGE PREVENTION & COMPETITIVE SUBSET
+    ---------------------------------------
+    1. Filtered strictly to competitive procedures (Fix 8). Non-competitive
+       direct awards legally have only 1 bidder (99.5%+). Modeling competition
+       on direct awards conflates procedure type with competition risk.
+    2. buyer_prior_rate has been removed (target leakage fix).
 
     Returns (feature_df, split_method, feature_cols).
     """
     # Merge target from scores
     df = tg.copy()
-    target = scores[["ocid", "ind_single_bidder"]].copy()
+    target_cols = ["ocid", "ind_single_bidder"]
+    if "ind_non_open" in scores.columns:
+        target_cols.append("ind_non_open")
+    target = scores[target_cols].copy()
     df = df.merge(target, on="ocid", how="inner")
+
+    # ── Restrict to Competitive Procedures (Fix 8) ───────────────────────────
+    method_is_comp = df["procurement_method"].astype(str).str.lower().isin(COMPETITIVE_METHODS)
+    if "ind_non_open" in df.columns:
+        method_is_comp = method_is_comp | (~df["ind_non_open"].astype(bool))
+
+    n_all = len(df)
+    df = df[method_is_comp].copy()
+    log.info(
+        "Restricted competition model to competitive procedures: %d / %d tenders (%.1f%%)",
+        len(df), n_all, len(df) / max(n_all, 1) * 100,
+    )
 
     # ── Target ───────────────────────────────────────────────────────────────
     df["target"] = df["ind_single_bidder"].astype(int)
@@ -179,7 +209,9 @@ def build_features(tg: pd.DataFrame, scores: pd.DataFrame) -> tuple[pd.DataFrame
     df["tender_window_log"] = np.log1p(
         df["tender_window_days"].fillna(window_median).clip(lower=0)
     )
-    df["window_is_null"] = df["tender_window_days"].isnull().astype(int)
+    # NOTE (Fix 10): window_is_null dropped to eliminate missingness proxy leakage.
+    # In competitive procedures, tender submission window is captured continuously
+    # by tender_window_log with median imputation.
 
     # ── Value band ordinal ────────────────────────────────────────────────────
     df["value_band_ord"] = df["value_band"].map(VALUE_BAND_ORDER).fillna(0).astype(int)
@@ -194,7 +226,7 @@ def build_features(tg: pd.DataFrame, scores: pd.DataFrame) -> tuple[pd.DataFrame
     sector_cols = [c for c in df.columns if c.startswith("sector_")]
 
     # ── Final feature list (all pre-outcome, no buyer history) ───────────────
-    # NOTE: buyer_prior_rate deliberately excluded (see module docstring).
+    # NOTE: buyer_prior_rate and window_is_null deliberately excluded.
     feature_cols = (
         method_cols
         + sector_cols
@@ -202,7 +234,6 @@ def build_features(tg: pd.DataFrame, scores: pd.DataFrame) -> tuple[pd.DataFrame
             "value_band_ord",
             "log_value_eur",
             "tender_window_log",
-            "window_is_null",
             "peer_group_n",
             "peer_group_level",
         ]
@@ -410,11 +441,47 @@ def top_global_shap(model, X_all: np.ndarray, feature_names: list[str], top_n: i
     return [{"feature": f, "mean_abs_shap": float(v)} for f, v in ranking]
 
 
+# ── Baseline Ablation (Fix 9) ──────────────────────────────────────────────────
+
+def run_method_only_ablation(
+    feat_df: pd.DataFrame,
+    method_cols: list[str],
+    params: dict,
+    n_splits: int = N_SPLITS,
+) -> dict:
+    """
+    Train a method-only baseline model using only procedure type dummies (Fix 9).
+    Compares against the full model to quantify the incremental lift of market depth,
+    contract value, submission window, and sector features beyond procedure type.
+    """
+    log.info("Running Method-Only baseline ablation (GroupKFold)...")
+    if not method_cols:
+        base_rate = float(feat_df["target"].mean())
+        brier_null = float(base_rate * (1 - base_rate))
+        return {
+            "auc_roc": 0.50,
+            "auc_pr": base_rate,
+            "brier": brier_null,
+            "brier_baseline": brier_null,
+            "brier_skill": 0.0,
+            "fold_aucs": [0.50] * n_splits,
+            "base_rate": base_rate,
+        }
+
+    m_probs, m_targets, m_fold_aucs = run_group_kfold_oof(
+        feat_df, method_cols, params, n_splits=n_splits
+    )
+    log.info("--- Method-Only Baseline Metrics ---")
+    method_metrics = compute_metrics(m_targets, m_probs, m_fold_aucs)
+    return method_metrics
+
+
 # ── Report Writing ────────────────────────────────────────────────────────────
 
 def write_eval_report(
     docs_dir: Path,
     metrics: dict,
+    method_metrics: dict,
     shap_ranking: list[dict],
     split_method: str,
     residual_threshold: float,
@@ -445,7 +512,18 @@ def write_eval_report(
         "| Splitting strategy | `StratifiedShuffleSplit` (buyers shared across train/test) | **`GroupKFold(n_splits=5)` by `buyer_id`** |",
         "| Evaluation | Single holdout | **Out-of-fold (OOF) across all folds** |",
         "",
-        "## OOF Evaluation Metrics",
+        "## Feature Ablation: Incremental Lift Over Method-Only Baseline (Fix 9)",
+        "",
+        "| Model Configuration | Features Used | OOF ROC-AUC | OOF PR-AUC (vs Null) | Brier Score | Brier Skill Score |",
+        "|---|---|---|---|---|---|",
+        f"| **Null Baseline** | None (constant prevalence {metrics['base_rate']:.4f}) | 0.5000 | {metrics['base_rate']:.4f} (baseline) | {metrics['brier_baseline']:.4f} | 0.0000 |",
+        f"| **Method-Only Baseline** | Procedure type dummies only | {method_metrics['auc_roc']:.4f} | {method_metrics['auc_pr']:.4f} ({method_metrics['auc_pr'] - metrics['base_rate']:+.4f}) | {method_metrics['brier']:.4f} | {method_metrics['brier_skill']:+.4f} |",
+        f"| **Full Structural Model** | Method + Value + Sector + Window + Market Depth | {metrics['auc_roc']:.4f} | {metrics['auc_pr']:.4f} ({metrics['auc_pr'] - metrics['base_rate']:+.4f}) | {metrics['brier']:.4f} | {metrics['brier_skill']:+.4f} |",
+        "",
+        f"- **Incremental AUC gain beyond procedure method:** {metrics['auc_roc'] - method_metrics['auc_roc']:+.4f}",
+        f"- **Incremental PR-AUC gain beyond procedure method:** {metrics['auc_pr'] - method_metrics['auc_pr']:+.4f}",
+        "",
+        "## OOF Evaluation Metrics (Full Model)",
         "",
         "| Metric | Value | Notes |",
         "|--------|-------|-------|",
@@ -490,18 +568,23 @@ def write_eval_report(
         "",
         "## Residual Flagging",
         "",
-        f"- **Residual threshold:** `{residual_threshold}`",
+        f"- **Residual threshold:** `{residual_threshold}` (Fix 11 — raised from 0.40 to isolate genuinely surprising single-bid outcomes)",
         f"- **Unexpectedly uncompetitive:** {n_flagged:,} / {total:,} contracts "
         f"({n_flagged/total*100:.1f}%)",
         "",
         "A high positive residual (actual=1, pred_prob low) indicates the model",
         "expected competitive bidding based on structural characteristics, but",
-        "the tender attracted only one bidder. This signal is independent of the",
-        "composite indicator score.",
+        "the tender attracted only one bidder. Rather than an independent validation",
+        "signal (single-bidding is also a composite indicator), this acts as a context-aware",
+        "filter isolating surprising single-bid outcomes.",
         "",
-        "> **Interpretation note:** The count of unexpectedly uncompetitive contracts",
-        "> reflects leak-free out-of-fold model residuals. The previous figure (143)",
-        "> was produced by a model with target leakage and should be disregarded.",
+        "> **Threshold rationale (Fix 11):** With a 32.2% single-bidder base rate among",
+        "> competitive tenders, the model typically predicts p̂ ≈ 0.25 for most contracts.",
+        "> When a single bid occurs, the residual is 1.0 − 0.25 = 0.75. The old threshold",
+        "> of 0.40 therefore flagged nearly every single-bid contract (≈94%), defeating the",
+        "> purpose of the expectation filter. A threshold of 0.60 isolates contracts where the",
+        "> model predicted p̂ ≤ 0.40 — i.e., it strongly anticipated multiple bids — making",
+        "> the candidate list genuinely anomalous rather than tautological.",
     ]
 
     out.write_text("\n".join(lines), encoding="utf-8")
@@ -574,6 +657,20 @@ def main(gold_dir: Path = DEFAULT_GOLD, residual_threshold: float = RESIDUAL_THR
         n_flagged / len(feat_df) * 100,
     )
 
+    # ── Residual quantile diagnostic (Fix 11) ────────────────────────────────
+    # Print the empirical residual distribution for single-bid contracts only,
+    # so the threshold choice is transparently documented at every run.
+    sb_residuals = feat_df.loc[feat_df["target"] == 1, "competition_residual"]
+    log.info(
+        "Residual distribution (single-bidder contracts, n=%d) — "
+        "p50=%.3f  p75=%.3f  p90=%.3f  p95=%.3f",
+        len(sb_residuals),
+        sb_residuals.quantile(0.50),
+        sb_residuals.quantile(0.75),
+        sb_residuals.quantile(0.90),
+        sb_residuals.quantile(0.95),
+    )
+
     # ── Write output ─────────────────────────────────────────────────────────
     output_cols = [
         "ocid",
@@ -589,9 +686,15 @@ def main(gold_dir: Path = DEFAULT_GOLD, residual_threshold: float = RESIDUAL_THR
     out_df.to_parquet(out_path, index=False)
     log.info("Saved %s (%d rows)", out_path, len(out_df))
 
+    # ── Method-Only Baseline Ablation (Fix 9) ─────────────────────────────────
+    method_cols = [c for c in feature_cols if c.startswith("method_")]
+    method_metrics = run_method_only_ablation(
+        feat_df, method_cols, LGBM_PARAMS, n_splits=N_SPLITS
+    )
+
     # ── Write eval report ─────────────────────────────────────────────────────
     write_eval_report(
-        DOCS_DIR, metrics, shap_ranking,
+        DOCS_DIR, metrics, method_metrics, shap_ranking,
         split_method, residual_threshold, n_flagged, len(feat_df),
         shuffle_auc,
     )

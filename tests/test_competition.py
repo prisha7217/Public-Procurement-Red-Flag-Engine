@@ -113,6 +113,17 @@ class TestSchema:
         dupes = competition["ocid"].duplicated().sum()
         assert dupes == 0, f"{dupes} duplicate OCIDs found"
 
+    def test_no_proxy_leakage_features(self, tenders, scores):
+        """Fix 10: window_is_null and buyer_prior_rate must not be in model features."""
+        from pipeline.models.competition import build_features
+        _, _, feature_cols = build_features(tenders, scores)
+        assert "window_is_null" not in feature_cols, (
+            "window_is_null must be excluded (Fix 10) to eliminate missingness proxy leakage."
+        )
+        assert "buyer_prior_rate" not in feature_cols, (
+            "buyer_prior_rate must be excluded to eliminate target leakage."
+        )
+
 
 # ── Probability Constraints ───────────────────────────────────────────────────
 
@@ -207,6 +218,14 @@ class TestFlagLogic:
             "Impossible — check flag logic."
         )
 
+    def test_residual_threshold_rationalization(self):
+        """Fix 11: verify RESIDUAL_THRESHOLD is set to at least 0.60 to isolate genuine anomalies."""
+        from pipeline.models.competition import RESIDUAL_THRESHOLD
+        assert RESIDUAL_THRESHOLD >= 0.60, (
+            f"RESIDUAL_THRESHOLD is {RESIDUAL_THRESHOLD}, expected >= 0.60 (Fix 11)."
+        )
+
+
 
 # ── Split Coverage ─────────────────────────────────────────────────────────────
 
@@ -255,17 +274,23 @@ class TestSplitCoverage:
 # ── Coverage vs Tenders Gold ──────────────────────────────────────────────────
 
 class TestCoverage:
-    def test_competition_covers_most_tenders(self, competition, tenders):
+    def test_competition_covers_competitive_tenders(self, competition, tenders):
         """
-        competition_scores should cover the vast majority of tenders_gold
-        (small difference expected due to contracts with missing target).
+        competition_scores should cover competitive procedures in tenders_gold.
+        As of Fix 8, non-competitive direct awards are excluded from competition modeling.
         """
-        n_tenders = len(tenders)
+        COMPETITIVE_METHODS = {
+            "open", "selective", "belowthreshold", "abovethreshold",
+            "abovethresholdua", "abovethresholdeu", "competitivedialogue",
+            "simplifiedprocurement",
+        }
+        is_comp = tenders["procurement_method"].astype(str).str.lower().isin(COMPETITIVE_METHODS)
+        n_comp_tenders = is_comp.sum()
         n_competition = len(competition)
-        coverage = n_competition / n_tenders
-        assert coverage >= 0.90, (
-            f"Competition scores only cover {coverage:.1%} of tenders. "
-            f"Expected ≥90% ({n_competition}/{n_tenders})."
+        coverage = n_competition / max(n_comp_tenders, 1)
+        assert coverage >= 0.85, (
+            f"Competition scores only cover {coverage:.1%} of competitive tenders. "
+            f"Expected ≥85% ({n_competition}/{n_comp_tenders})."
         )
 
     def test_all_competition_ocids_in_tenders(self, competition, tenders):

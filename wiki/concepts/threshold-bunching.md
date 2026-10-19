@@ -1,9 +1,9 @@
 ---
 title: "Value Threshold Bunching"
 type: concept
-tags: [threshold-bunching, contract-splitting, mccrary-test, econometrics]
+tags: [threshold-bunching, contract-splitting, chetty-kleven-estimator, econometrics]
 sources: []
-last_updated: 2026-10-18
+last_updated: 2026-10-19
 ---
 
 # Value Threshold Bunching
@@ -12,13 +12,13 @@ last_updated: 2026-10-18
 Value threshold bunching is an econometric phenomenon where the frequency distribution of contract values exhibits an abnormal spike or cluster immediately *below* a statutory legal threshold, followed by an immediate sharp drop immediately *above* it. In public procurement, it is the primary empirical indicator of **contract splitting / contract fragmentation** — intentionally dividing a large purchase into smaller sub-threshold contracts to avoid mandatory open tenders, competitive e-auctions, or higher reporting requirements.
 
 ## Why It Matters for This Project
-Contract splitting is one of the most pervasive procurement manipulation techniques globally. Unlike subjective indicators, bunching can be proven with objective statistical rigor using density discontinuity and excess mass estimators (Chetty et al. 2011; Kleven 2016; McCrary 2008).
+Contract splitting is one of the most pervasive procurement manipulation techniques globally. Unlike subjective indicators, bunching can be proven with objective statistical rigor using polynomial counterfactual excess mass estimators (Chetty et al. 2011; Kleven 2016).
 
 In Phase 4 of this project (`pipeline/indicators/threshold_bunching.py`), empirical testing on 9,890 valid UAH tenders identifies **statistically significant threshold bunching ($p < 0.0001$) at statutory boundaries**, while **placebo controls confirm the absence of false positives**:
 - **50,000 UAH (Simplified Procurement Boundary):** 334 contracts below vs 22 above (15.18x ratio); counterfactual $C_{\text{cf}} = 73.7$; excess mass $b = +3.53$ (+353%), $z = 30.33, p < 0.0001$.
 - **200,000 UAH (Open Bidding Cliff):** 61 contracts below vs 10 above (6.10x ratio); counterfactual $C_{\text{cf}} = 12.0$; excess mass $b = +4.07$ (+407%), $z = 14.12, p < 0.0001$.
 - **100,000 UAH (Placebo Mid-Point):** 35 below vs 30 above (1.17x ratio); counterfactual $C_{\text{cf}} = 29.3$; $b = +0.20$, $z = 1.06, p = 0.2893$ (no significant jump).
-- **350,000 UAH (Placebo Upper Control):** 11 below vs 16 above (0.69x ratio); counterfactual $C_{\text{cf}} = 19.4$; $b = -0.43$, $z = -1.90, p = 1.0000$ (no significant jump).
+- **350,000 UAH (Placebo Upper Control):** 11 below vs 16 above (0.69x ratio); counterfactual $C_{\text{cf}} = 19.4$; $b = -0.43$, $z = -2.17, p = 0.0300$ (two-sided $p$-value; slight deficit below cutoff confirms absence of positive avoidance cliff; Fix 13).
 
 ## Technical Details
 

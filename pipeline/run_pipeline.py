@@ -29,7 +29,7 @@ PIPELINE_STAGES = [
     ("Gold: Compute Core Risk Indicators", [sys.executable, "pipeline/indicators/compute_indicators.py"]),
     ("Gold: Peer-Group Percentile Normalisation", [sys.executable, "pipeline/indicators/normalize.py"]),
     ("Gold: Fazekas Composite Scoring & Risk Tiers", [sys.executable, "pipeline/indicators/composite_score.py"]),
-    ("Gold: McCrary Threshold Bunching Discontinuity", [sys.executable, "pipeline/indicators/threshold_bunching.py"]),
+    ("Gold: Chetty/Kleven Threshold Bunching Counterfactual", [sys.executable, "pipeline/indicators/threshold_bunching.py"]),
     # Machine Learning & Explainability
     ("ML: Construct 21-Feature Matrix", [sys.executable, "pipeline/models/features.py"]),
     ("ML: Isolation Forest + LOF Anomaly Ensemble", [sys.executable, "pipeline/models/anomaly.py"]),

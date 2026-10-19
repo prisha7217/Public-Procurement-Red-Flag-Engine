@@ -32,14 +32,17 @@ $$\text{HHI} = \sum_{i=1}^K (s_i)^2 \times 10{,}000$$
   - $\text{HHI} > 2{,}500$: Highly concentrated.
   - $\text{HHI} = 10{,}000$: Exclusive sole-source supplier.
 
-### Small-Sample Guardrail ($N \ge 5$)
+### Small-Sample Guardrail ($N \ge 5$) & Empirical Eligibility (Fix 15)
 In empirical procurement data, thousands of small procuring authorities award only 1–4 contracts within a monthly sampling window. For an entity awarding exactly 1 contract, the single supplier inevitably holds $s_1 = 1.0$, resulting in $\text{HHI} = 1.0^2 \times 10{,}000 = 10{,}000$. Without a sample size filter, thousands of benign municipal entities (e.g. rural schools buying milk) are falsely classified as exhibiting maximum monopolistic vendor capture.
 
-To prevent this degeneracy:
-1. `compute_supplier_hhi` enforces `MIN_BUYER_TENDERS_FOR_CONCENTRATION = 5`.
-2. Authorities with $N < 5$ tenders in the observation window receive $\text{NaN}$ rather than $10{,}000$.
-3. In downstream percentile normalization and composite scoring, missing concentration values are dynamically re-weighted rather than penalizing small entities.
-4. Production scaling strategy: Ingest multi-month or annual data windows (via DuckDB) to ensure contracting authority sample sizes reach $N \ge 20$.
+To prevent this degeneracy, `compute_supplier_hhi` enforces `MIN_BUYER_TENDERS_FOR_CONCENTRATION = 5`. The empirical breakdown across the 10,000-tender peacetime dataset is:
+- **Total Unique Buyers:** **4,060**
+- **Eligible Buyers ($N \ge 5$ tenders):** **519 (12.8%)**
+- **Contracts Covered by Eligible Buyers:** **4,079 (40.8%)** of all contracts
+- **Ineligible Buyers ($N < 5$ tenders):** **3,541 (87.2%)** — receive `NaN` for HHI and `False` for repeat winner.
+
+In downstream percentile normalization and composite scoring, contracts from ineligible buyers dynamically renormalize remaining indicator weights (spreading the 20% concentration weight across single bidding, non-open method, and submission window duration), ensuring small entities are never penalized for sample sparsity.
+
 
 ## Innocent Explanations / Caveats
 - **Small Sample / Few Awards Artifact**: In small datasets or for small municipal buyers that only execute 1 or 2 purchases annually, the HHI mathematically spikes to $10{,}000$ ($1.0^2 \times 10{,}000$). Enforcing the $N \ge 5$ threshold explicitly resolves this artifact.
